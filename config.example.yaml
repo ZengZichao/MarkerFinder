@@ -25,38 +25,37 @@ hgt_threshold: 0.25 # HGT risk threshold
 # as Level 3. Equivalent CLI flag: --hgt-adaptive-thresholds.
 # hgt_adaptive_thresholds: false
 
-# ---- switches added by the self-review round ----
-# All of them have a default, and the default behaviour equals the pre-refactor baseline.
-# The key name is the CLI dest, so the same-named flag overrides it (CLI > config file > defaults).
+# ---- Threshold, screening, and reporting options ----
+# Every option has a default. The key name matches the CLI destination, so a
+# same-named command-line flag overrides this file (CLI > config file > defaults).
 
-# Two threshold keys: the two edges of HGTConfig.level_thresholds can now be set separately
-# hgt_threshold_l1l2: 0.25 # Level1/Level2 edge (--hgt-threshold-l1l2)
-# hgt_threshold_l2l3: 0.60 # Level2/Level3 edge (--hgt-threshold-l2l3)
-# Note: hgt_threshold is kept as a backward-compatible alias for l1l2 and prints a deprecation notice once.
+# The two edges of HGTConfig.level_thresholds can be set separately.
+# hgt_threshold_l1l2: 0.25 # Level1/Level2 boundary (--hgt-threshold-l1l2)
+# hgt_threshold_l2l3: 0.60 # Level2/Level3 boundary (--hgt-threshold-l2l3)
+# Note: hgt_threshold is a backward-compatible alias for the Level1/Level2 boundary
+# and prints a deprecation notice once.
 
-# When the distant-lineage relaxation takes effect it leaves a trace in two places - the report
-# header and the per-marker decision card - and level2_max is overridden by level2_max_far;
-# it is no longer just one INFO log line.
+# When far-distance relaxation takes effect, the report header and each affected
+# decision card record it, and level2_max is replaced by level2_max_far.
 
-# max_markers: 60 # marker budget, previously hardcoded inside the code
+# max_markers: 60 # marker budget
 # marker_preset: "none" # none|conservative|standard|expanded|mag_adaptive
-# # "none" keeps the current occupancy top-K behaviour;
-# # picking a preset explicitly overrides with its min_occupancy/max_markers/strategy triple
+# # "none" leaves the occupancy and budget behaviour unchanged;
+# # an explicit preset overrides min_occupancy/max_markers/strategy as a triple.
 # require_evidence_coverage: 0.5 # prominent report-header warning when HGT evidence coverage falls below this (warning only)
-# hgt_scan: false # threshold scan (--hgt-scan): only re-evaluates the risk values already computed,
-# # never re-runs any external tool; writes {prefix}.threshold_scan.tsv
+# hgt_scan: false # threshold scan (--hgt-scan): re-evaluates stored risk values only,
+# # never re-runs an external tool; writes {prefix}.threshold_scan.tsv
 # scan_stability_min: 0.6 # Jaccard floor for the selected marker set across bins; below it the verdict is recorded as inconclusive
 # hgt_mode: "risk" # risk|consistency|hybrid; the default risk never switches automatically;
-# # consistency/hybrid must pass a structured gate (it validates observable artifacts,
-# # so a flag alone cannot fake it), and only after passing does Phase 3 actually run the criterion;
-# # hybrid = both must pass: the risk criterion and
-# # grade==CONSISTENT must hold at once, and the per-marker verdict is written into the evaluation notes
-# consistency_stringency: 1 # consistency strength tier 1..5, thresholds step down tier by tier; default 1 (provisional, not yet calibrated)
+# # consistency/hybrid must pass the structured consistency gate, and only after passing
+# # does Phase 3 run the criterion; hybrid requires both the risk criterion and
+# # grade==CONSISTENT to pass, with the per-marker verdict written into the evaluation notes
+# consistency_stringency: 1 # consistency strength tier 1..5; default 1 (provisional, not yet calibrated)
 # cog_category_map: "" # optional TSV of marker_id<TAB>functional_category.
-# # When the file is absent or a row is missing, the column renders NA and is noted in the report; no category is invented
+# # Missing files or rows render NA in the column and are noted in the report; no category is invented.
 # min_informative_sites: 0 # per-marker parsimony-informative-site (PIS) floor, 0 = off (provisional).
 # # Markers below the floor are marked inconclusive in the decision card/report and must not be read as "clean";
-# # does not change ev.level; whether to drop them is a release decision
+# # this does not change ev.level; whether to exclude them is a release decision.
 
 # Output numeric-assertion layer
 # strict_assertions: true # exit with code 4 when a severity=fail assertion fires
@@ -65,24 +64,18 @@ hgt_threshold: 0.25 # HGT risk threshold
 # taxonomic relationship aborts the run with exit code 4 (it is not a risk-score deduction).
 # The bare switch uses the in-repo baseline YAML; you may also give a path explicitly.
 # The artifact is Phase5_reports/{prefix}.mustpass.tsv.
-# Note: the baseline's markers.ids is still an unfilled skeleton (the 62 ribosomal marker ids
-# must be completed for your study group). In that state the gate tests EVERY marker gene tree;
-# if ids are filled but do not intersect this dataset, the gate aborts outright rather than
-# reporting a "pass".
+# If the baseline's markers.ids list is empty, the gate checks every marker gene tree;
+# if listed ids do not intersect the dataset, the gate aborts rather than reporting a pass.
 # taxonomy_mustpass: "tests/benchmark/expected/taxonomy_mustpass.yaml"
 
 # The compositional / GC-bias diagnostic is off by default and is only ever a parallel evidence
-# column, never folded into overall_risk / overall_score (locked by tests).
-# How to enable it: write hgt_steps as "phylogenetic,composition"
+# column, never folded into overall_risk / overall_score.
+# Enable it with hgt_steps: "phylogenetic,composition"
 # (equivalent CLI: --hgt-steps phylogenetic,composition). The artifact is
 # Phase5_reports/{prefix}.composition.tsv (rcv/gc_bias/n_sequences/outlier_flag;
 # outliers are sorted to the top, and gc_bias is always NA=NOT_APPLICABLE for protein input).
-# Note: HeterogeneityConfig.enable_composition_screen is equivalent to the above (either being
-# true enables it), but it can still only be set in code - neither the config file nor the CLI
-# has a key for it; the switch in this file is hgt_steps.
-# composition_warn_threshold in that same object now really takes effect (it reaches the outlier
-# verdict through PipelineConfig.heterogeneity_config); setting composition_outlier_metric to
-# anything other than rcv logs a WARN saying only rcv is implemented.
+# composition_warn_threshold controls the outlier verdict; setting composition_outlier_metric to
+# anything other than rcv logs a WARN because only rcv is implemented.
 
 # Marker Discovery
 # marker_mode: "gtdb_tk" uses the ar53/bac120 per-marker FASTA extracted by GTDB-Tk (requires --gtdb-markers-dir)

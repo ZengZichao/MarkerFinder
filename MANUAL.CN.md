@@ -18,7 +18,7 @@
 8. [高级用法](#8-高级用法)
 9. [故障排除](#9-故障排除)
 10. [算法细节](#10-算法细节)
-11. [自检层产物速查](#自检层产物速查)
+11. [附加产物与自检产物](#附加产物与自检产物)
 12. [术语表](#术语表)
 
 ---
@@ -38,7 +38,7 @@ MarkerFinder 是一个系统发育基因组学流水线，自动化完成标记�
 | **HGT 感知** | 独立 Phase 2 基于系统发育的 HGT 筛查（MAD 定根 + 单系比例或 RF/quartet） |
 | **双策略** | 串联法（Supermatrix）与合并法（ASTRAL）并行推断 |
 | **MAG 优先** | 原生支持宏基因组组装基因组的质量感知分析 |
-| **工程化** | 模块化测试套件（用例数以 README 的实测徽章为准，单一来源不在此复述）：集成层在 mock 外部工具下真跑流水线并读回产物核对验收条款，基准层含取数、嵌合阳性对照、度量、溯源记录与反向消融脚本；两者均不再是占位 |
+| **工程化** | 模块化测试套件（用例数以 README 的实测徽章为准，单一来源不在此复述）：集成层在 mock 外部工具下真跑流水线并读回产物核对验收条款，基准层提供取数、真值、度量、溯源记录与反向消融工具；验证层使用真实外部工具运行真实流水线 |
 
 ### 1.3 五大创新路径
 
@@ -49,7 +49,7 @@ MarkerFinder 是一个系统发育基因组学流水线，自动化完成标记�
 | 3 | `phylogenetic_inference` | 双策略串联+合并法，冲突检测 |
 | 4 | `report_generator` | 静态 HTML 报告 + 纯文本输出格式 |
 | 5 | `mag_optimization` | MAG 质量感知自适应参数 |
-| — | `ortholog_resolver` | 多拷贝基因直系同源物解析（BBH、图聚类） |
+| — | `ortholog_resolver` | 多拷贝基因处理：主流程采用最优 bitscore 去重；BBH/图聚类解析接口未被主流水线调用 |
 
 ---
 
@@ -69,7 +69,7 @@ MarkerFinder 是一个系统发育基因组学流水线，自动化完成标记�
 conda create -n markerfinder "python>=3.10" -y
 conda activate markerfinder
 
-# 安装生物信息学工具（当前主流程跳过 BBH/图聚类，blast 不需要；diamond 为预留接口可选）
+# 安装流水线所需的生物信息学工具
 conda install -c bioconda -c conda-forge \
     hmmer>=3.3.2 \
     mafft>=7.520 \
@@ -79,9 +79,6 @@ conda install -c bioconda -c conda-forge \
     fasttree>=2.1.11 \
     checkm-genome>=1.2 \
     ete3
-
-# 如未来使用 OrthologResolver 接口，可额外安装 diamond
-# conda install -c bioconda diamond>=2.1.0
 
 # 从 PyPI 安装 MarkerFinder —— 运行时依赖（biopython、pyyaml、ete3、six）会随之
 # 自动安装。pandas / numpy / scipy / rich 被刻意排除在依赖之外：包内没有任何
@@ -98,15 +95,12 @@ pip install -e ".[dev]"
 # 验证 MarkerFinder
 markerfinder --version
 # 预期输出: markerfinder 0.1.1
-# （版本串是 markerfinder/_version.py 中的常量，因此每条安装路径、每个解包后的源码树
-#   都报告同一个字符串；不依赖 git checkout，也不由 setuptools-scm 生成。）
 
 # 验证外部工具
 hmmsearch -h | head -1         # HMMER 3.3.2+
 mafft --version                 # MAFFT 7.520+
 trimal --version                # trimAl 1.4+
 iqtree3 --version               # IQ-TREE3 3.0.0+
-diamond version                 # DIAMOND 2.1.0+
 
 # 运行单元测试（用例数见 README "测试"一节的实测数字）
 pytest tests/unit -q
@@ -316,40 +310,33 @@ markerfinder -i genomes/ -o output/ -t 8 --gtdb-markers-dir gtdbtk_out/align/mar
 | `taxonomy_delimiter_mode` | `str` | `"reverse"` | 解析模式：`reverse`、`greedy`、`segment` |
 | `table_sep` | `Optional[str]` | `None` | 表格分隔符（`None` = 自动检测） |
 | `ignore_malformed` | `bool` | `False` | 跳过畸形行而非终止（`True`=跳过，`False`=终止） |
-| `taxonomy_levels` | `Optional[str]` | `None` | 以 `level:prefix` 形式（Format B 如 `kingdom:k__`，Format A 如 `kingdom:_k_`）在内置阶元之外扩展自定义阶元。该阶元会从分类学表中解析进映射，而不再被丢弃；单系筛查的阶元阶梯仍为 `domain..species` |
+| `taxonomy_levels` | `Optional[str]` | `None` | 以 `level:prefix` 形式（Format B 如 `kingdom:k__`，Format A 如 `kingdom:_k_`）在内置阶元之外扩展自定义阶元。该阶元会从分类学表中解析进映射；单系筛查的阶元阶梯仍为 `domain..species` |
 
 ---
 
-### 3.10 自检层新增开关（其余配置类）
+### 3.10 报告与自检选项
 
 | 字段 | 所属 | 默认值 | 说明 |
 |------|------|--------|------|
-| `scan_stability_min` | `ReportConfig` | `0.6` | 阈值扫描跨档入选标记集 Jaccard 下限；低于则输出“该结论记 `inconclusive`”的告警。由 `--scan-stability-min` 设置并真正传入扫描器。 |
-| `require_evidence_coverage` | `ReportConfig` | `0.5` | HGT 证据覆盖率（`n_actually_measured / n_markers`）低于此值时在 `pipeline_summary.txt` 顶部显著告警（仅告警，不改判据）。 |
-| `strict_assertions` | `ReportConfig` | `True` | 任一 `severity=fail` 输出断言触发时，进程以退出码 4 结束。 |
-| `allow_assertion_failure` | `ReportConfig` | `False` | 显式把 FAIL 降级为记录性告警；绕过行为必须写进报告。 |
-| `hgt_scan` | `ReportConfig` | `False` | `--hgt-scan`：产出 `{prefix}.threshold_scan.tsv`。只重评已存的风险值，**不重跑任何外部工具**。 |
-| `composition_screen` | `ReportConfig` | `False` | 组成型/GC 诊断开关。由 `hgt_steps: "phylogenetic,composition"`（或 `--hgt-steps`）派生，**没有独立同名 CLI/配置文件键**；开启后产出 `Phase5_reports/{prefix}.composition.tsv`。 |
-| `enable_composition_screen` | `HeterogeneityConfig` | `False` | 与 `hgt_steps: composition` **等效**：任一为真即开启组成诊断（仍无独立 CLI/YAML 键，只能程序内设置）。同对象的 `composition_warn_threshold` 经 `PipelineConfig.heterogeneity_config` 真正参与离群判定；`composition_outlier_metric` 取非 `rcv` 值时记 WARN 而不静默忽略（`markerfinder/pipeline.py` 的 `_warn_about_outlier_metric()`）。 |
-| `hgt_mode` | `HGTConfig` | `"risk"` | 标记判据模式：`risk`（现行加权风险分档）/`consistency`（标记级双框架交叉一致性，`grade == CONSISTENT` 为入选条件）/`hybrid`（**两者都要过**：risk 判据与一致性判据同时满足）。默认 `risk` 永不自动切换；`consistency`/`hybrid` 启动前须通过结构化门禁（`consistency_screen.guard()`，由 `pipeline.py` 调用；校验可观察工件，不能用标志位伪造），缺前置即拒绝启动并列出缺失项。过闸后在 Phase 3 真正执行判据并产出 `excluded_profile.tsv` 与 `consistency_grade` 列；`hybrid` 的逐标记联结裁决写入评估注记（进 `hgt_evaluation.tsv` 与决策卡）。 |
-| `consistency_stringency` | `HGTConfig` | `1` | 一致性强度档 1..5，对应论文中逐级递减的门槛。`provisional`：尚未经外部基准校准，不得作为默认判据。 |
-| `hgt_mode`（报告层可见） | `ReportConfig` | `risk` | 取 `consistency` 时，`pipeline_summary.txt` 会写明裁决来自跨框架一致性分档、加权 RF+quartet 风险分**仅用于排序**；若该模式下一致性判据无法运行（缺树/参照非法），则明确写出 `demotion NOT IN EFFECT`，并提示当前分档仍为 risk 制。 |
-| `min_informative_sites` | `HGTConfig` | `0` | 逐标记 PIS（简约信息位点）下限，`0` = 关闭。高于 0 时，PIS 低于该值的标记即使风险再低也会标记为 `inconclusive`（不写进“干净”结论），并记入决策卡 `pis_grade`/`pis_floor`/`pis_measured`。不改变 `ev.level`，是否剔除属发布决策。阈值尚未校准。 |
+| `scan_stability_min` | `ReportConfig` | `0.6` | 阈值扫描跨档入选标记集 Jaccard 相似度下限；低于该值时运行告警，并将结论记为 `inconclusive`。通过 `--scan-stability-min` 设置 |
+| `require_evidence_coverage` | `ReportConfig` | `0.5` | 当 HGT 证据覆盖率（`n_actually_measured / n_markers`）低于此值时，在 `pipeline_summary.txt` 顶部显著告警。仅告警，不改变判据 |
+| `strict_assertions` | `ReportConfig` | `True` | 任一 `severity=fail` 输出断言触发时，进程以退出码 4 结束 |
+| `allow_assertion_failure` | `ReportConfig` | `False` | 显式将 FAIL 降级为记录性告警，并写入报告 |
+| `hgt_scan` | `ReportConfig` | `False` | `--hgt-scan`：写出 `{prefix}.threshold_scan.tsv`。仅重新评估已存储的风险值，**不重跑任何外部工具** |
+| `hgt_mode` | `HGTConfig` 和 `ReportConfig` | `"risk"` | 标记判据模式：`risk`（加权风险分档）、`consistency`（标记级双框架一致性，以 `grade == CONSISTENT` 为入选条件）或 `hybrid`（**两者都要通过**）。默认 `risk` 不会自动切换。`consistency` 与 `hybrid` 需要可用树和合法参照；缺少前置条件时该阶段记为 `NOT EXECUTED`，相关值为 `NA`，不会复用 risk 结果。`consistency` 模式下 `pipeline_summary.txt` 会写明加权 RF+quartet 风险分**仅用于排序** |
+| `consistency_stringency` | `HGTConfig` | `1` | 一致性强度档 1..5，在 `consistency_screen` 的五组分级阈值中选择一组。阈值目前为暂定值，尚未经基准校准 |
+| `min_informative_sites` | `HGTConfig` | `0` | 逐标记 PIS（简约信息位点）下限，`0` = 关闭。高于 0 时，PIS 低于该值的标记即使风险很低也标记为 `inconclusive`，并在决策卡记录 `pis_grade`/`pis_floor`/`pis_measured`。不改变 `ev.level` |
+| `cog_category_map` | `ReportConfig` | `None` | 可选的 `--cog-category-map <tsv>`：两列 `marker_id<TAB>functional_category`；跳过注释、表头和单列行。文件缺失或无可用行时记 WARN，该列渲染为 `NA` 并加报告注记，不虚构类别值 |
+| `taxonomy_mustpass` | `ReportConfig` | `None` | 可选的 `--taxonomy-mustpass <yaml>` 基线路径；违反任一“must hold”分类学关系即中止运行。`markers.ids` 为空时检验全部标记基因树；已填但与数据集无交集时中止，而不是报告通过 |
 
-**尚未接线（诚实登记，勿当作已可用）**
+**行为说明**
 
-1. **`--hgt-mode hybrid` 已按规范实现**（联结语义即“两者都要过”，实现见 `markerfinder/pipeline.py` 的 hybrid 合取分支与 `markerfinder/modules/report_generator.py` 写的裁决注记）：risk 判据（Phase 2 的 `excluded`，不变）与 `grade == CONSISTENT`（Phase 3 `screen`）同时满足才计入放行；一致性腿排除的标记写入 `excluded_profile.tsv`，逐标记裁决注记进 `hgt_evaluation.tsv` 与决策卡。**单趟语义**：本次运行的树由 risk 通过集构建，一致性腿裁决的是标记级结论与产物，不会假装做了第二趟重推断。`consistency` 模式**已接入运行路径**（同上产出）；缺任一可用树时记 `NOT EXECUTED`，该列保持 `NA`，不会借用 risk 结果冒充一致性结论。默认 `risk` 模式不进该分支。
-2. `--cog-category-map <tsv>` 已实现：`marker_id<TAB>functional_category` 两列，跳过注释/表头/单列行；文件缺失或无可用行时记 WARN，该列渲染为 `NA` 并加报告注记，不虚构类别值。
-3. 组成诊断产物（`composition.tsv`）与 PIS 门槛依赖 `.pis` sidecar，只有走 `gtdb_tk` 基因树构建路径才生成；`hmm` 路径无 sidecar，故这两项在该路径上无产物。
-4. **must-pass 基线的 `markers.ids` 仍是未填骨架**（需按研究对象补全 62 条核糖体蛋白标记 id）。门禁本身已实现：ids 为空时改为检验**全部**标记基因树并明确记一条日志；ids 已填但与数据集无交集时直接中止，不报“通过”。
-5. 多宇宙因子评测按 E.3 排在本版本之外。
-6. **任何代码都未读取的配置字段（诚实登记；由 `tests/unit/test_config_surface_ratchet.py` 强制：新增此类字段必须要么接线、要么在此登记）**：`PipelineConfig.verify_db` 与 `PipelineConfig.databases`（这两个开关没有任何代码读取：`--check` 会对照 `db/expected_hashes.json`（见 §6.1）给哈希比对计分，不符即是一项 FAIL 且退出码非 0；普通运行则重算同样的哈希、在不符时记 WARNING，并把结果写入 `Phase5_metadata/run_config.json`（见 §6.4），两者都不读这两个字段）；`MAGConfig.min_completeness`（完整度门槛走 Phase 0 自适应占有率路径）；`OrthologConfig.use_diamond` 与 `OrthologConfig.graph_clustering`（DIAMOND/图聚类直系同源解析未接线，Phase 1.5 明确记日志跳过）；`HeterogeneityConfig.min_allele_freq`/`consensus_threshold`/`minor_allele_threshold`/`identity_threshold`（仅供未接入主流水线的 `MAGHeterogeneityHandler` 预留，主流程每标记只取最优命中）。
-   注：`HeterogeneityConfig.enable_composition_screen` 与 `composition_warn_threshold` 已不再是死字段——前者现在与 `hgt_steps: composition` 等效（任一为真即开启组成诊断），后者经 `PipelineConfig.heterogeneity_config` 真正传到 `composition.tsv` 的离群判定；`composition_outlier_metric` 取非 `rcv` 值时会记 WARN 说明只实现了 `rcv`，不再静默忽略。
+- **hybrid 采用单趟语义。** 本次运行的树由 risk 通过集构建；一致性腿只裁决标记级结论与产物，不进行第二轮重推断。被一致性腿排除的标记写入 `excluded_profile.tsv`，逐标记裁决写入 `hgt_evaluation.tsv` 与决策卡。
+- **组成诊断**通过 `hgt_steps: "phylogenetic,composition"`（或 `--hgt-steps`）启用，并据此设置 `ReportConfig.composition_screen`；没有独立的同名 CLI 键。产物为 `Phase5_reports/{prefix}.composition.tsv`；组成诊断只作为平行证据，永不并入风险分。
+- **`.pis` sidecar 依赖。** `composition.tsv` 与 PIS 门槛依赖 `gtdb_tk` 基因树构建路径生成的 `.pis` sidecar；`hmm` 路径没有该 sidecar，因此不产出这两项结果。
+- **`--check --db-dir <directory>`** 对命令行指定的目录计算哈希。由于 `--check` 在读取 `--config` 之前执行，请在命令行上显式传入 `--db-dir`，不要只写在配置文件里；省略时校验仓库的 `db/`。
 
-7. **`--check --db-dir <directory>` 现在按你指定的目录做哈希校验**。此前 `--check` 内部调用哈希检查时不带参数，
-   永远校验仓库默认的 `db/`，即 `--check --db-dir X` 会给出一个针对**错误对象**的结论。
-   未显式传 `--db-dir` 时行为不变（仍看仓库 `db/`）。另注意 `--check` 在读取 `--config` 之前执行，
-   因此想让它校验指定库请把 `--db-dir` 显式写在命令行上，不要只写在配置文件里。
+**保留的配置字段。** 下列字段存在于配置 dataclass 上，但主流水线不读取：`verify_db`（数据库哈希校验只在 `--check` 中进行，run 路径不消费该开关）与 `databases`（`--check` 自行发现 `db/` 下的库，run 路径不读该映射）；`min_completeness`（MAG 完整度走 Phase 0 自适应占居率路径，`MAGConfig.min_completeness` 不被查询）；`use_diamond` 与 `graph_clustering`（主流程的直系同源解析采用最佳 bitscore 去重，不调用 DIAMOND BBH 或图聚类）；`min_allele_freq`、`consensus_threshold`、`minor_allele_threshold` 与 `identity_threshold`（保留给未接入主流水线的 `MAGHeterogeneityHandler`；主流程每个标记保留最佳命中，不做共识序列重建，也不做 minority-allele 或等位身份判定）。
 
 ---
 
@@ -418,7 +405,7 @@ markerfinder -i genomes/ -o output/ -t 8 --gtdb-markers-dir gtdbtk_out/align/mar
 
 ### 4.2.5 Phase 1.5：标记序列提取与直系同源物解析
 
-在标记基因集确定后，系统从各基因组的蛋白质 FASTA 文件中提取对应的标记基因序列。`OrthologResolver` 模块已实现基于 BBH、图聚类和长度一致性的三级直系同源物解析接口，但当前版本主流程 `_resolve_orthologs` 直接跳过该模块：在 `gtdb_tk` 与 `hmm` 模式下，主流程把输入标记当作单拷贝或已选中的最佳命中，不再进行额外的 DIAMOND BBH 解析。多拷贝情形目前采用最佳 bitscore 去重。该接口为后续版本预留。
+在标记基因集确定后，系统从各基因组的蛋白质 FASTA 文件中提取对应的标记基因序列。`OrthologResolver` 模块提供基于 BBH、图聚类和长度一致性的三级直系同源物解析接口，但主流程 `_resolve_orthologs` 不调用该模块：在 `gtdb_tk` 与 `hmm` 模式下，主流程把输入标记当作单拷贝或已选中的最佳命中，不进行额外的 DIAMOND BBH 解析。多拷贝情形采用最佳 bitscore 去重。
 
 ### 4.3 Phase 2：基于系统发育的 HGT 筛查
 
@@ -555,7 +542,7 @@ HGT_risk = phylogenetic
 - **输出：** 带局部后验概率（LPP）的物种树
 - **说明：** ASTRAL 以单线程方式调用（`-t 1`），与 `markerfinder/modules/phylogenetic_inference.py`
   中的固定写法一致。`-t 1` 时 LPP 支持度以常规 Newick 节点标签输出而非 NHX 注释，因此正常路径
-  无需剥离标签；`strip_nhx_annotations` 仅作为防御性后路保留，以防上游被改为多线程的 `-t 2`。
+  无需剥离标签。
 
 ### 5.6 FastTree2
 
@@ -564,7 +551,7 @@ HGT_risk = phylogenetic
 
 ### 5.7 DIAMOND
 
-- **用途：** 快速蛋白同源搜索。用于 `OrthologResolver` 的 BBH 直系同源物解析接口（当前主流程已跳过，接口预留）
+- **用途：** 可选的快速蛋白同源搜索，用于 `OrthologResolver` 的 BBH 接口；主流程不调用该路径
 - **命令：** 先 `diamond makedb --in <faa> -d <db> --quiet`，再 `diamond blastp --query <faa> -d <db> --outfmt 6 qseqid sseqid bitscore --out <out> --quiet`（不传 `--evalue`/`--max-target-seqs`，最优命中在 Python 侧按 bit score 选取）
 
 ### 5.8 CheckM
@@ -572,10 +559,10 @@ HGT_risk = phylogenetic
 - **用途：** 基因组质量评估（完整度、污染度）
 - **命令：** `checkm lineage_wf -t N -x fna --tab_table -f checkm.tsv <input_dir> <output_dir>`
 - **输出：** 包含 Bin Id、Completeness、Contamination 列的 TSV
-- **输入说明：** 当前版本强制要求 `.faa`/`.fasta`/`.fa` 蛋白序列输入，`.fna-only` 不再支持。**蛋白序列输入时 MarkerFinder 主动跳过 CheckM**（蛋白上完整度预测不可靠），直接用默认质量估计（完整度 98%/污染 1%/得分 93%，MAG/SAG 来源则 75%/5%/50%）；报告 `Quality source = default_no_nucleotide`。
+- **输入说明：** MarkerFinder 要求 `.faa`/`.fasta`/`.fa` 蛋白序列输入，`.fna-only` 不受支持。**仅提供蛋白序列时 MarkerFinder 会跳过 CheckM**（蛋白上完整度预测不可靠），直接使用默认质量估计（完整度 98%/污染 1%/得分 93%，MAG/SAG 来源则 75%/5%/50%）；报告 `Quality source = default_no_nucleotide`。
   - 如需使用预计算的 CheckM 质量，可通过 `--checkm-results` 提供基于对应 `.fna` 的结果文件以覆盖默认估计，此时 `Quality source = precomputed`。
   - 使用 `--skip-checkm` 可显式跳过 CheckM 并使用默认质量估计，此时 `Quality source = skipped`。
-  - 注：真实现场运行 CheckM（`Quality source = checkm`）与 `default_no_checkm`（CheckM 未安装、运行失败或无可解析结果）两个来源仍然存在，只在基因组带同名 `.fna` 时触发（`-i` 说明：`.fna` 可选，仅供 CheckM 使用）。
+  - 当存在同名 `.fna` 文件时，可在现场运行 CheckM（`Quality source = checkm`）；若 CheckM 缺失、运行失败或无可解析结果，则记录 `default_no_checkm`。按 `-i` 的说明，`.fna` 文件是可选的，仅供 CheckM 使用。
 
 ---
 
@@ -649,7 +636,7 @@ markerfinder -i genomes/ -o output/ \
   "run_duration_seconds": 1234.5,
   "parameters": { "mode": "standard", "min_occupancy": 0.75, ... },
   "database_versions": {
-    "gtdb_markers": {"name": "gtdb_markers", "path": "db/gtdb_markers/bac120", "hash": "abc123...", "exists": true}
+    "gtdb_markers": {"name": "gtdb_markers", "path": "/path/to/db/gtdb_markers/bac120", "hash": "abc123...", "exists": true}
   }
 }
 ```
@@ -766,17 +753,17 @@ markerfinder -i genomes/ -o output/ -t 8 \
     --skip-checkm
 ```
 
-CheckM 结果文件应为 TSV 格式，包含列：`Bin Id`、`Completeness`、`Contamination`。当前版本强制要求输入目录包含 `.faa`/`.fasta`/`.fa` 文件，不再支持 `.fna-only`；`--checkm-results` 仅用于导入基于对应 `.fna` 文件的预计算质量值。
+CheckM 结果文件应为 TSV 格式，包含列：`Bin Id`、`Completeness`、`Contamination`。MarkerFinder 要求输入目录包含 `.faa`/`.fasta`/`.fa` 文件，`.fna-only` 输入不受支持；`--checkm-results` 仅用于导入基于对应 `.fna` 文件的预计算质量值。
 使用 `--skip-checkm` 时，`pipeline_summary.txt` 会报告 `Quality source: skipped`。
 
 ### 8.2 自定义 HGT 阈值
 
 ```bash
-# 常规模式：level1_max 取 --hgt-threshold，常规 level2_max = 0.60
+# 分别调整两条风险边界
 markerfinder -i genomes/ -o output/ -t 8 \
-    --hgt-threshold 0.30
+    --hgt-threshold-l1l2 0.30 --hgt-threshold-l2l3 0.60
 
-# 显式关闭远缘自适应放宽（强制使用常规等级边界 0.25 / 0.60）
+# 显式重申远缘自适应放宽关闭（默认行为）
 markerfinder -i genomes/ -o output/ -t 8 \
     --no-hgt-adaptive-thresholds
 
@@ -852,13 +839,6 @@ markerfinder -i genomes/ -o output/ --keep-tmp
 markerfinder -i genomes/ -o output/ --tmp-dir ./my_tmp
 ```
 
-### 8.8 与原版 MarkerFinder 的向后兼容
-
-从原版 MarkerFinder 脚本迁移的用户：
-
-- 使用 `--mode conservative` 获取最接近原版固定标记集的行为
-- 原版 16、27、37 和 38 号 CSCG 集已包含在候选 COG 池中
-
 ---
 
 ## 9. 故障排除
@@ -873,7 +853,7 @@ markerfinder -i genomes/ -o output/ --tmp-dir ./my_tmp
 | `gtdb-markers-dir not provided` | `gtdb_tk` 模式缺少必填参数 | 提供 GTDB-TK 提取的每标记 FASTA 目录 |
 | `IQ-TREE3 failed` | 内存不足或比对问题 | 使用 `--gene-tree-builder fasttree` 或减少 `--ufboot` |
 | `ASTRAL failed` | 基因树 < 4 个物种 | 确保输入至少 4 个基因组 |
-| `No genomes found` | 目录错误或文件扩展名不对 | 确保输入目录中存在 `.faa`/`.fasta`/`.fa` 蛋白序列文件；当前版本不再支持 `.fna-only` |
+| `No genomes found` | 目录错误或文件扩展名不对 | 确保输入目录中存在 `.faa`/`.fasta`/`.fa` 蛋白序列文件；`.fna-only` 输入不受支持 |
 
 ### 9.2 性能问题
 
@@ -904,7 +884,7 @@ MarkerFinder 使用标准化退出码，便于脚本和工作流集成：
 | `2` | 参数错误 | 无效的命令行参数、缺少必填参数 |
 | `3` | 数据错误 | 输入文件不存在、格式无法识别、树验证失败、分类表含不可解析行 |
 | `4` | **输出断言失败 / must-pass 未过** | 任一 `severity=fail` 的输出数值断言触发，或分类学 must-pass 对照集有“必须成立”关系不成立。用 `--allow-assertion-failure` 可显式降级为告警，绕过行为会写进报告 |
-| `5` | **判定不确定（inconclusive）** | 流程跑完但推荐层交不出确定树：冲突度量不可用时 `recommend_tree` 返回 `recommended_tree=None` / `confidence="inconclusive"`，不再“照常交出一棵树” |
+| `5` | **判定不确定（inconclusive）** | 流程跑完但推荐层交不出确定树：冲突度量不可用时 `recommend_tree` 返回 `recommended_tree=None` / `confidence="inconclusive"`，不会照常交出一棵树 |
 | `130` | 用户中断 | 用户按 Ctrl+C 终止（SIGINT） |
 
 ---
@@ -937,20 +917,20 @@ score = 0.25 × hmm_norm + 0.25 × occupancy + 0.10 × length_norm
 
 ---
 
-## 自检层产物速查
+## 附加产物与自检产物
 
-| 产物 | 内容 | 工作包 |
-|------|------|--------|
-| `Phase5_reports/{prefix}.mustpass.tsv` | 分类学 must-pass 门禁的 `summary`/`violation`/`not_checked` 三类行（`--taxonomy-mustpass` 开启时产出） | |
-| `Phase5_reports/{prefix}.assertions.tsv` | 每条断言的 `assertion_id/name/severity/result/detail/provisional` | |
-| `Phase5_reports/{prefix}.threshold_scan.tsv` | 每档 `(L1,L2,L3,UNKNOWN)` 四元组 + `n_at_boundary` + 跨档 Jaccard 矩阵 | |
-| `Phase5_evidence/decision_<n>.json` | 逐标记决策卡（机器可读，`schema_version: 2`） | |
-| `Phase5_reports/{prefix}.excluded_profile.tsv` | 筛除标记的 `marker_id`、`grade`、`stringency`、`reasons`、`pis`、`functional_category`、`category_note`，以及两条腿各自的 `concat_strength`/`concat_quartets` 与 `coalescent_strength`/`coalescent_quartets`（strength=一致性强度，quartets=该一致性由多少个四尖端组合算出；不可测的一律 `NA`，绝不用 0 顶替） | |
-| `hgt_evaluation.tsv` 右侧追加列 | `detector/rank_used/n_total/n_mono/rf/rf_state/quartet/quartet_state/…/assertion_ids_fired`（旧列列序不变，`None` 渲染为 `NA`） | |
-| `marker_summary.tsv` 右侧追加列 | `pis` / `effective_columns` / `consistency_grade`（列序不变，只右追加；`consistency_grade` 在未跑判据时为 `NA`）。`hgt_risk_score`、`info_rank` 两列**尚未实现**（风险分在 `hgt_evaluation.tsv` 里，不重复入表） | |
-| `pipeline_summary.txt` 顶部 | 断言 PASS/WARN/FAIL 计数、证据覆盖率、**未测量指标声明**、far 模式生效声明 | |
+| 产物 | 内容 |
+|------|------|
+| `Phase5_reports/{prefix}.mustpass.tsv` | 分类学 must-pass 门禁的 `summary`/`violation`/`not_checked` 三类行（`--taxonomy-mustpass` 开启时产出） |
+| `Phase5_reports/{prefix}.assertions.tsv` | 每条断言的 `assertion_id/name/severity/result/detail/provisional` |
+| `Phase5_reports/{prefix}.threshold_scan.tsv` | 每档 `(L1,L2,L3,UNKNOWN)` 四元组 + `n_at_boundary` + 跨档 Jaccard 矩阵 |
+| `Phase5_evidence/decision_<n>.json` | 逐标记决策卡（机器可读，`schema_version: 2`） |
+| `Phase5_reports/{prefix}.excluded_profile.tsv` | 筛除标记的 `marker_id`、`grade`、`stringency`、`reasons`、`pis`、`functional_category`、`category_note`，以及两条腿各自的 `concat_strength`/`concat_quartets` 与 `coalescent_strength`/`coalescent_quartets`（strength=一致性强度，quartets=该一致性由多少个四尖端组合算出；不可测的一律 `NA`，绝不用 0 顶替） |
+| `hgt_evaluation.tsv` 右侧追加列 | `detector/rank_used/n_total/n_mono/rf/rf_state/quartet/quartet_state/…/assertion_ids_fired`（旧列列序不变，`None` 渲染为 `NA`） |
+| `marker_summary.tsv` 右侧追加列 | `pis` / `effective_columns` / `consistency_grade`（列序不变，只右追加；`consistency_grade` 在未跑判据时为 `NA`）。风险分保存在 `hgt_evaluation.tsv`，不重复写入 `marker_summary.tsv` |
+| `pipeline_summary.txt` 顶部 | 断言 PASS/WARN/FAIL 计数、证据覆盖率、**未测量指标声明**、far 模式生效声明 |
 
-退出码新增：**4** = `EXIT_ASSERTION_FAILED`（输出数值不合理，或分类学 must-pass 未通过）；**5** = `EXIT_INCONCLUSIVE`（流程跑完但推荐层交不出确定树）。`0/1/2/3/130` 含义不变。
+进程退出码见 §9.4。
 
 ---
 
@@ -966,7 +946,7 @@ score = 0.25 × hmm_norm + 0.25 × occupancy + 0.10 × length_norm
 | **consistent / concordant** | `consistent` 专指标记级双框架同侧判据；quartet agreement 指数据集级拓扑一致比例 | 不可互换，二者是不同层级的量 |
 | **不可测（NOT_MEASURABLE）** | 依赖/工具/数据缺失导致根本无法测量 | 与“不适用”区分，用户行动不同 |
 | **不适用（NOT_APPLICABLE）** | 该分量在此判定路径上本就不该存在（如单系路径不测 RF） | 不是错误，但也不得填成 0 |
-| **被拒绝（REJECTED）** | 测了，但参照对象合法性未通过 | 错误 A 的防线（错误 A 指撤稿论文 Steenwyk & King 2025, *Science* 390:751-756, doi:10.1126/science.adw9456 的合并参照缺陷；详见 README“概念来源”节） |
+| **被拒绝（REJECTED）** | 测了，但参照对象合法性未通过 | 合法性校验覆盖 POLYTOMY、TIPSET_MISMATCH、TOO_FEW_TIPS、MALFORMED 与 CLADE_COLLAPSED |
 | **UNKNOWN** | `MarkerLevel.UNKNOWN`，HGT 层“未筛查”，标记被保留但不参与风险叙事 | 与 `inconclusive`（推荐层/一致性层）是两回事 |
 | **inconclusive** | 证据存在但强度不足 ⇒ 不下结论（推荐层/一致性层枚举） | `MarkerLevel` 不新增此值 |
 | **证据覆盖率** | `n_actually_measured / n_markers` | 低于 `--require-evidence-coverage` 时报告顶部警示 |

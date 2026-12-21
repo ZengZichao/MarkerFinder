@@ -4,18 +4,14 @@ channels:
   - conda-forge
   - defaults
 dependencies:
-  # MarkerFinder declares `requires-python = ">=3.10"` and has no upper bound.
-  # It used to be pinned to `python=3.10` here because ete3 could not be
-  # imported on 3.13+ (its webapp still does `import cgi`, removed from the
-  # standard library in PEP 594). `markerfinder._cgi_compat` now installs a
-  # minimal `cgi` stand-in when — and only when — the real module is absent, so
-  # that ceiling no longer exists. The floor is what is enforced here; the solver
-  # picks a concrete version, and the CI matrix is what proves each one.
+  # MarkerFinder declares `requires-python = ">=3.10"` with no upper bound.
+  # `markerfinder._cgi_compat` supplies a minimal `cgi` stand-in on Python
+  # 3.13+ where the standard-library module is absent, so ete3 imports normally.
+  # The solver picks a concrete version; the CI matrix verifies 3.10–3.14.
   - python>=3.10
 
-  # External tools the pipeline shells out to. The mapping from tool to call
-  # site is data in markerfinder/utils/dependency_check.py (EXTERNAL_TOOLS /
-  # TOOL_STEPS); this file must install exactly that set.
+  # External tools the pipeline shells out to, matching EXTERNAL_TOOLS in
+  # markerfinder/utils/dependency_check.py (plus optional CheckM below).
   - hmmer>=3.3.2 # hmmsearch — marker scanning (critical)
   - mafft>=7.520 # multiple sequence alignment
   - trimal>=1.4 # alignment trimming

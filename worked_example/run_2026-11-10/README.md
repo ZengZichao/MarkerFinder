@@ -1,8 +1,8 @@
 # Worked example — archived run (2026-11-10)
 
-This directory contains the complete output of the six-genome worked example
-quoted in the manuscript (Section 3; Table S6). It was produced with the
-released code (`markerfinder 0.1.1`) and the inputs listed below.
+This directory contains the complete output of the six-genome worked example.
+It was produced with the released code (`markerfinder 0.1.1`) and the inputs
+listed below.
 
 ## Command
 
@@ -41,8 +41,7 @@ Exact versions are in `tool_versions.txt` and `run_config.json`.
 - Mean HGT risk: 0.0227 (43 × 0, 1 × 1.0); HGT evidence coverage 1.00
 - Supermatrix: 9,771 amino-acid sites, 43 partitions
 - Concatenation vs coalescent: normalised RF 0.0000; quartet agreement 1.0000
-- Runtime: **238 s** on four threads (this Linux host; the earlier Apple
-  Silicon run quoted in the manuscript took 176 s)
+- Runtime: **238 s** on four threads on this Linux host
 - Species tree source: ASTRAL
 
 The 44 risk values take only two values (43 at 0 and one at 1.0), so the
@@ -53,7 +52,7 @@ test, not a calibration of the 0.25/0.60 thresholds.
 ## Files
 
 - `genomes/` — the six `.faa` files, SHA-256-verified against
-  `../provenance_manifest.json` and Table S6c
+  `../provenance_manifest.json`
 - `taxonomy.tsv` — the six-line GTDB r220 lineage table in Format A
 - `tool_versions.txt` — versions of the external tools used
 - `run_config.json` — the parameter snapshot written by the pipeline
