@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-MarkerFinder is a young project; only the latest release receives fixes.
+Security fixes are applied to the latest `0.1.x` release.
 
 | Version | Supported |
 |---------|-----------|
@@ -16,9 +16,8 @@ Please do **not** open a public issue for a security report.
 Use GitHub's private vulnerability reporting on this repository
 (**Security → Report a vulnerability**), which is enabled. You will be able to
 discuss the details privately, and a fix will be credited once it ships. If
-private reporting is unavailable for some reason, contact
-the maintainer directly (see `CITATION.cff` for the author of record) and
-include the word "security" in the subject.
+private reporting is unavailable for some reason, contact the authors listed in
+`CITATION.cff` and include the word "security" in the subject.
 
 ## Scope
 
@@ -34,8 +33,8 @@ holds no secrets, so the realistic exposure is input handling:
   about argument injection or unexpected execution via those paths are in
   scope. That list is the pipeline's complete shell-out surface, read off the
   call sites in `markerfinder/utils/dependency_check.py` (`EXTERNAL_TOOLS`, 7
-  entries; `diamond` is deliberately absent because the Phase 1.5
-  ortholog-resolution path is not run).
+  entries; `diamond` is absent because the pipeline does not invoke the
+  ortholog-resolution path).
 - Not the pipeline: the NCBI Datasets CLI (`datasets`) is shelled out to only
   by `validation/scripts/01_fetch_genomes.py`, a build-time helper that
   downloads validation fixtures. It is not invoked by `markerfinder` at
@@ -45,7 +44,8 @@ holds no secrets, so the realistic exposure is input handling:
 ## What is not in scope
 
 - Memory-safety issues inside the third-party binaries themselves; report
-  those upstream (HMMER, MAFFT, EBI, IQ-TREE, ASTRAL, NCBI Datasets).
+  those upstream (HMMER, MAFFT, trimAl, FastTree, IQ-TREE, ASTRAL, CheckM,
+  NCBI Datasets).
 - Results that are scientifically wrong but produced from valid inputs
   without a safety impact — those are ordinary bugs, please open a normal
   issue.

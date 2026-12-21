@@ -6,24 +6,19 @@ tool versions, `run_config.json`, the alignment/partition, the concatenation and
 ASTRAL trees, all per-marker gene trees, the HGT evaluation, the assertion log, the
 HTML report, the decision cards and a `SHA256SUMS` file (154 files, 7.4 MB).
 
-The run used `markerfinder 0.1.1` on a Linux x86_64 host with four threads. The
-manuscript's headline numbers reproduce exactly: 44 selected markers, 43 Level 1 and
-one Level 3 (`PF07541.13`), 9,771 amino-acid sites, normalised RF 0.000 and quartet
-agreement 1.000. The archived runtime is **238 s**; the earlier Apple Silicon run
-quoted in the manuscript took 176 s. The 44 risk values are 43 × 0 and 1 × 1.0, so the
+The run used `markerfinder 0.1.1` on a Linux x86_64 host with four threads. Its
+results are: 44 selected markers, 43 Level 1 and one Level 3 (`PF07541.13`),
+9,771 amino-acid sites, normalised RF 0.000 and quartet agreement 1.000. The
+archived runtime is **238 s**. The 44 risk values are 43 × 0 and 1 × 1.0, so the
 Level 2 band is empty — the example is a smoke test, not a calibration of the
 0.25/0.60 thresholds.
-
-The dataset and outputs are ready to be deposited in the DOI-minting archive. The DOI
-still has to be registered and added to the manuscript and the title page.
 
 ## What the example is
 
 Six GTDB r220 domain-Archaea representative genomes — three class *Halobacteria*
 (order Halobacteriales) and three class *Methanosarcinia* — taken as `.faa` protein
-predictions, run end to end in HMM marker mode. The accessions are those listed in
-Supplementary Information **Table S6c**; they are repeated here so the recipe is
-self-contained.
+predictions and run end to end in HMM marker mode. The accessions are listed below
+so the recipe is self-contained.
 
 | GTDB accession | NCBI assembly | Class; order | Species |
 |---|---|---|---|
@@ -34,16 +29,16 @@ self-contained.
 | `RS_GCF_000711905.1` | `GCF_000711905.1` | Methanosarcinia; Methanosarcinales_A | *Methermicoccus shengliensis* |
 | `RS_GCF_000204415.1` | `GCF_000204415.1` | Methanosarcinia; Methanotrichales | *Methanothrix soehngenii* |
 
-Protein counts, total amino acids and `.faa` SHA-256 prefixes per genome are in Table
-S6c; recompute them locally rather than trusting the table when you re-run.
+Protein counts, total amino-acid counts and `.faa` SHA-256 digests are recorded in
+`provenance_manifest.json`.
 
 ## Prerequisites
 
 External tools on `PATH`: `hmmsearch` (HMMER 3.4), `mafft`, `trimal`, `iqtree3` (or
 `fasttree` with `--fast-tree`), `astral`, and optionally `checkm`. Python 3.10 or newer —
 `pyproject.toml` sets `requires-python = ">=3.10"` with no upper bound, and the CI matrix
-proves 3.10 through 3.14 (a compatibility shim supplies the `cgi` module that `ete3` imports
-on 3.13+).
+covers 3.10 through 3.14 (`markerfinder._cgi_compat` supplies the `cgi` module that
+`ete3` imports on 3.13+).
 
 ## Step 1 — obtain the marker HMM library
 
@@ -66,8 +61,8 @@ see `_note_gtdb_markers` in that file.
 Download each assembly's predicted protein set (`.faa`) into `genomes/`, named after
 the accession, e.g. `genomes/RS_GCF_000517625.1.faa`. `provenance_manifest.json` lists,
 per genome, the accessions, the GTDB r220 lineage, the download URL, the retrieval date,
-the SHA-256 and the sequence counts the manuscript quotes, so a reviewer can fetch the
-identical files and check them by digest; see *Provenance record* below.
+the SHA-256 digest and the sequence counts, so the inputs can be re-downloaded and
+verified by digest; see *Provenance record* below.
 
 ## Step 3 — supply the taxonomy table
 
@@ -102,13 +97,14 @@ Because the input is protein-only, CheckM cannot run and the pipeline records
 assumption from file naming, not a measurement. That is the expected state for this
 example, not an error.
 
-## Artefacts to archive with the paper
+## Key outputs
 
-Copy these out of the run directory (names are the pipeline's own products, written
-with the default `markerfinder.` prefix). `output/` is git-ignored, so committing here
-needs `git add -f`, or archive the run in the data deposit instead.
+The archived run contains the pipeline's own products (written with the default
+`markerfinder.` prefix). The same files are produced by a fresh run; within the
+repository, `run_2026-11-10/output/` is tracked, while other run outputs remain
+git-ignored.
 
-| Artefact | Path as written | Why it is the evidence |
+| Artefact | Path as written | Why it is useful |
 |---|---|---|
 | Parameter snapshot | `Phase5_metadata/run_config.json` | the exact invocation, versions and database hashes; replayable with `--config` |
 | Headline summary | `Phase5_reports/markerfinder.pipeline_summary.txt` | marker counts, alignment length, runtime, quality source, species-tree source |
@@ -117,7 +113,7 @@ needs `git add -f`, or archive the run in the data deposit instead.
 | Assertion log | `Phase5_reports/markerfinder.assertions.tsv` | which output assertions fired |
 | Decision cards | `Phase5_evidence/decision_*.json` | per-marker provenance behind the HGT calls |
 | Trees | `Phase4_trees/markerfinder.species_tree_concat.newick`, `...species_tree_astral.newick` | the two topologies the RF/quartet statistics compare |
-| Provenance record | `provenance_manifest.json` (ships with the release) | registry, licence, retrieval date, download URL and SHA-256 per genome, plus the counts Table S6c quotes |
+| Provenance record | `provenance_manifest.json` | registry, licence, retrieval date, download URL, SHA-256 and sequence counts per genome |
 
 ## Provenance record
 
@@ -126,11 +122,11 @@ needs `git add -f`, or archive the run in the data deposit instead.
 rejected on purpose so a blank record cannot pass as a filled one.
 
 `provenance_manifest.json` is that record for the six worked-example genomes. It follows
-`validation/data/PROVENANCE.tsv`, the shipped provenance file for the bacterial
-validation set, and carries per genome: `source_registry`, `license`, `retrieved_utc`,
+`validation/data/PROVENANCE.tsv`, the provenance file for the bacterial validation set,
+and carries per genome: `source_registry`, `license`, `retrieved_utc`,
 `checksum_sha256`, `gtdb_release`, the GTDB and NCBI accessions, the GTDB r220 lineage,
-both download URLs, and the protein count and total residue count that Table S6c of the
-Supporting Information quotes.
+both download URLs, and the protein count and total residue count measured from the
+archived `.faa` files.
 
 One field of the contract has no honest value to write here. Its `doi` is defined in
 `tests/benchmark/expected/accessions.yaml` as the "DOI of the dataset/release you actually
@@ -142,14 +138,14 @@ the assembly accessions and the download URLs, and leaves a release DOI to whoev
 or cites one; nothing here is guessed. `tests/benchmark/provenance.py` enforces its
 `REQUIRED_FIELDS` on `accessions.yaml` and on the benchmark runners, not on this file.
 
-The manifest's counts and digests are measured from the files themselves; it was written
-by a generator that refuses to emit a record whose counts disagree with Table S6c.
+The manifest's counts and digests were measured from the archived files themselves.
 
-## What still needs the author
+## Notes on reproduction
 
-1. **One real run** at the release the paper cites, and the artefacts above archived
-   with it. The numbers in the manuscript's worked example cannot be verified,
-   corrected, or reproduced from this repository until that is done.
-2. **Confirmation of the accession list** against Table S6c after any GTDB update.
-3. A decision on whether `worked_example/` ships inside the software release or in the
-   data deposit (dryad/Zenodo) referenced by the Data Availability statement.
+- The archived runtime (238 s on four threads) depends on hardware and software versions;
+  a re-run on another host will usually take a different amount of time.
+- The six genomes span two classes, so the monophyly proportion has only two informative
+  taxa per class; the risk values accordingly take only 0 and 1.0.
+- To inspect or re-run the example, use the inputs under `run_2026-11-10/` and compare
+  the resulting products with the archived tree; `SHA256SUMS` records the digest of every
+  archived file.

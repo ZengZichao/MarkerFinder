@@ -80,27 +80,25 @@ Genome Input (.faa)
 | six | >= 1.16 | Required by ete3's webapp module, which ete3 itself does not declare |
 | tomli | >= 2.0 | TOML config parsing (Python < 3.11) |
 
-> Note: `pandas`, `numpy`, `scipy` and `rich` were declared as dependencies before
-> this rework, but the package never imported them. They have been removed from the runtime
-> dependencies. `--check` still reports them as information only, without scoring them.
+> Note: `pandas`, `numpy`, `scipy` and `rich` are not runtime dependencies and
+> are not imported by the package. Only the packages listed in the table above
+> are required.
 
 ### Environment and Verification (Supported Interpreters)
 
-`pyproject.toml` declares `requires-python = ">=3.10"` with **no upper bound**. It used to declare
-`>=3.10,<3.13` for a concrete reason: `ete3/webplugin/webapp.py` does `import cgi` at import time,
-and CPython removed the standard-library `cgi` module in 3.13 (PEP 594), which made the whole
-MAD / monophyly measurement path silently unusable. `markerfinder/_cgi_compat.py` now installs a
-minimal `cgi` stand-in only when the real module is genuinely absent, so ete3 imports normally on
-3.13 and later and the RF/quartet ete3 path is no longer limited by interpreter version.
-`--check` reports the interpreter check as passing on every interpreter at or above the floor.
+`pyproject.toml` declares `requires-python = ">=3.10"` with **no upper bound**. From
+Python 3.13, the standard library no longer includes `cgi` (PEP 594), but
+`ete3/webplugin/webapp.py` imports it. `markerfinder/_cgi_compat.py` installs a
+minimal `cgi` stand-in only when the module is absent, so `ete3` imports normally and
+the MAD / monophyly and RF/quartet paths work on every supported interpreter.
+`--check` reports the interpreter check as passing on 3.10 and later.
 
-> The stand-in covers only the single symbol ete3 actually touches (`cgi.FieldStorage`) and raises
-> `NotImplementedError` if anything really calls it — it is not a general reimplementation.
-> MarkerFinder never uses the ete3 web plugin, so that path is not exercised. The CI matrix runs
-> each interpreter (3.10 / 3.11 / 3.12 / 3.13 / 3.14) to verify this.
+> The stand-in covers only the single symbol `ete3` uses (`cgi.FieldStorage`) and
+> raises `NotImplementedError` if called; MarkerFinder does not use the `ete3` web
+> plugin. CI runs CPython 3.10 / 3.11 / 3.12 / 3.13 / 3.14 to verify this.
 
-The recommended route is the `environment.yml` at the repository root, which also installs
-mafft, trimal, FastTree, IQ-TREE and ASTRAL:
+The recommended environment is the repository's `environment.yml`, which also
+installs MAFFT, trimAl, FastTree, IQ-TREE and ASTRAL:
 
 ```bash
 conda env create -f environment.yml
@@ -108,49 +106,37 @@ conda run -n markerfinder markerfinder --check
 conda run -n markerfinder pytest -q
 ```
 
-**`six` is declared for you**: the `ete3` wheel on PyPI declares no requirements at all, yet
-`ete3/webplugin/webapp.py` does `import six.moves.cPickle` and `ete3/__init__.py` star-imports
-that module. MarkerFinder therefore lists `six` in its own dependencies, so
-`pip install markerfinder` gives you an importable ete3. Installing `ete3` *on its own* still
-needs `pip install ete3 six`. (This was not a hypothetical: a clean CI environment — where
-nothing else happens to pull six in — is exactly how the undeclared dependency surfaced.)
+**`six` is declared explicitly**: the `ete3` wheel declares no dependencies, yet
+`ete3/webplugin/webapp.py` imports `six.moves.cPickle` and `ete3/__init__.py` imports
+that module. MarkerFinder therefore lists `six` among its dependencies so
+`pip install markerfinder` yields an importable `ete3`. Installing `ete3` alone still
+requires `pip install ete3 six`.
 
-**Measured results inside the supported range** (the same code, one full run per interpreter with
-ete3 installed):
+**Verification results** (same code, one run per interpreter with `ete3` installed):
 
 | Interpreter | Result |
 |---|---|
-| CPython 3.10 / 3.11 / 3.12 with ete3 | **0 failed** overall (the case total lives in the badge above, refreshed with every commit; it is not repeated here); `--check` reports 49 items (48 items on a checkout without the fetched reference databases, where the hash comparison is INFO) with 0 FAIL and exit code 0 |
-| CPython 3.12 | ete3 prints many `SyntaxWarning: invalid escape sequence` lines on this version. The warnings do not come from the code under test, but they distract the user |
-| CPython 3.13 / 3.14 with ete3 | the ete3-dependent modules import normally through the `cgi` stand-in from `markerfinder/_cgi_compat` and do **not** skip with a `NOT EXECUTED` reason; the `--check` interpreter item PASSes and the exit code is 0 |
+| CPython 3.10 / 3.11 / 3.12 with `ete3` | **0 failed** overall; `--check` reports 49 items (48 items on a checkout without fetched reference databases, where the hash comparison is INFO) with 0 FAIL and exit code 0 |
+| CPython 3.12 | `ete3` emits `SyntaxWarning: invalid escape sequence` warnings on this version; they come from `ete3`, not MarkerFinder |
+| CPython 3.13 / 3.14 with `ete3` | the `ete3`-dependent modules import normally through the `cgi` stand-in and execute rather than skipping with `NOT EXECUTED`; the `--check` interpreter item passes and the exit code is 0 |
 
-The ete3 differential tests (comparing the pure-Python split-set RF/quartet results with ete3 tree
-by tree) **execute whenever ete3 is importable** — which is every supported interpreter. Where
-ete3 is genuinely broken they skip explicitly with `NOT EXECUTED` in the reason, which never counts
-as a pass.
-
-The *absence* of an upper bound is itself under test — `test_supported_range_is_earned.py` asserts
-the manifest carries no `<3.13`, and `test_self_test_environment.py` asserts `--check` agrees with
-it — so a boundary condition cannot decay into a convention kept from memory.
-
-On a supported interpreter the ete3-dependent modules always really execute: on 3.13+ it is
-`markerfinder._cgi_compat`'s `cgi` stand-in that makes `import ete3` succeed, not a skip. So
-`pytest tests` on 3.13/3.14 is likewise 0 failed — **if the stand-in ever stopped working you would
-see a failure, not a silent skip**. Where ete3 is genuinely broken those modules still skip during
-collection with an explicit `NOT EXECUTED` marker rather than crashing and reporting **no result at
-all** (exit code 2).
+The `ete3` differential tests (comparing pure-Python split-set RF/quartet results with
+`ete3` tree by tree) execute whenever `ete3` is importable. If `ete3` is genuinely
+broken or missing, they skip with an explicit `NOT EXECUTED` reason rather than
+reporting a pass.
 
 ### External Tools
 
 | Tool | Minimum Version | Purpose |
 |------------|-----------------|----------------------------|
+| HMMER | >= 3.3.2 | Marker scanning in `hmm` mode (`hmmsearch`) |
 | MAFFT | >= 7.520 | Multiple sequence alignment (per-marker alignment of the species within a marker) |
 | trimAl | >= 1.4 | Alignment trimming |
 | IQ-TREE3 | >= 3.0.0 | Maximum likelihood tree |
 | ASTRAL-III | >= 5.7.0 | Coalescent species tree |
 | FastTree2 | >= 2.1.11 | Fast gene-tree building (FastTree + WAG by default) |
-| DIAMOND | >= 2.1.0 | BBH ortholog resolution (skipped in current main flow; interface reserved) |
 | CheckM | >= 1.2 | Genome quality assessment (optional) |
+| DIAMOND | >= 2.1.0 | Optional; the ortholog-resolution interface is not invoked by the current pipeline |
 
 ### Databases
 
@@ -170,34 +156,37 @@ all** (exit code 2).
 ### Option 1: Conda (Recommended)
 
 ```bash
-# Create environment
-conda create -n markerfinder python=3.10 -y
-conda activate markerfinder
-# Or create the environment directly: conda env create -f environment.yml
-
-# Install external tools
-conda install -c bioconda -c conda-forge \
-    mafft trimal iqtree astral fasttree \
-    diamond checkm-genome ete3
-
-# 1. Use GTDB-TK to extract conserved-protein per-marker FASTA and species tree
-#    (run once; MarkerFinder does not invoke GTDB-TK internally)
-#    https://ecogenomics.github.io/GTDBTk/
-
-# Install MarkerFinder
-pip install markerfinder
-
-# Or install from source
+# Clone the repository to obtain environment.yml
 git clone https://github.com/ZengZichao/MarkerFinder.git
-cd markerfinder
-pip install -e ".[dev]"
+cd MarkerFinder
+
+# Create the environment with Python >= 3.10 and the external tools
+conda env create -f environment.yml
+conda activate markerfinder
+
+# Install MarkerFinder from PyPI
+pip install markerfinder
 ```
+
+To create the environment manually instead:
+
+```bash
+conda create -n markerfinder "python>=3.10" -y
+conda activate markerfinder
+conda install -c bioconda -c conda-forge \
+    hmmer mafft trimal iqtree astral-tree fasttree checkm-genome ete3
+pip install markerfinder
+```
+
+For `gtdb_tk` mode, run GTDB-Tk once to extract the conserved-protein per-marker
+FASTA files and species tree (`https://ecogenomics.github.io/GTDBTk/`). MarkerFinder
+does not invoke GTDB-Tk internally.
 
 ### Option 2: From Source
 
 ```bash
 git clone https://github.com/ZengZichao/MarkerFinder.git
-cd markerfinder
+cd MarkerFinder
 pip install -e ".[dev]"
 ```
 
@@ -207,16 +196,14 @@ pip install -e ".[dev]"
 # Check CLI
 markerfinder --version
 # Expected: markerfinder 0.1.1
-# The version is a constant in the package, so an unpacked source tree, an
-# editable install and a built wheel all report the same string.
 
 # Check external tools
+hmmsearch -h | head -1         # HMMER
 mafft --version                # MAFFT
 iqtree3 --version              # IQ-TREE3
-diamond version                # DIAMOND
 
-# Run unit tests
-pytest tests/unit -q
+# Run the environment and database self-check
+markerfinder --check
 ```
 
 ---
@@ -349,7 +336,7 @@ See [MANUAL.EN.md](MANUAL.EN.md) for details.
 ## Input Format
 
 The input directory must contain at least one **protein FASTA file**, with extension `.faa`, `.fasta` or `.fa`.
-Nucleotide-only (`.fna`) input is no longer supported. Each `.faa` file holds the predicted protein sequences of one genome.
+Nucleotide-only (`.fna`) input is not supported. Each `.faa` file holds the predicted protein sequences of one genome.
 CheckM quality assessment is optional and can be skipped explicitly with `--skip-checkm`.
 
 ```
@@ -400,7 +387,7 @@ input_dir/
 | `--skip-length-check` | `false` | Skip sequence length consistency check |
 | `--no-cross-check` | `false` | Skip tree-sequence cross-validation |
 | `--ignore-malformed` | `false` | Skip malformed rows/files instead of terminating (default: terminate) |
-| `--taxonomy-levels` | — | Extend the built-in ranks with custom ones, as `level:prefix` pairs (e.g. `kingdom:k__` for Format B, `kingdom:_k_` for Format A). The rank is then parsed out of `--taxonomy-table` and reaches the taxonomy mapping downstream, instead of being dropped with an "Unknown level prefix" warning. The monophyly screen's rank ladder stays `domain..species`, so a custom rank is carried, not screened |
+| `--taxonomy-levels` | — | Extend the built-in ranks with custom ones, as `level:prefix` pairs (e.g. `kingdom:k__` for Format B, `kingdom:_k_` for Format A). The rank is parsed from `--taxonomy-table` and carried into the taxonomy mapping. The monophyly screen's rank ladder remains `domain..species`, so a custom rank is carried but not screened |
 
 ### HGT Filtering Parameters
 
@@ -409,21 +396,23 @@ input_dir/
 | `--hgt-steps` | `phylogenetic` | Comma-separated list of active HGT screening steps. `phylogenetic` = RF/quartet against a reference species tree, or MAD rooting + monophyly proportion with a taxonomy table. `composition` = RCV/GC composition-bias diagnostics, written as PARALLEL evidence columns in `Phase5_reports/{prefix}.composition.tsv` and **never** merged into the risk score. Default: `phylogenetic` only |
 | `--marker-mode` | `gtdb_tk` | Marker discovery mode: `gtdb_tk` (default, consumes GTDB-TK ar53/bac120 per-marker FASTA) or `hmm` (TIGRFAM/Pfam HMM scanning). Only `gtdb_tk` and `hmm` are accepted; `denovo` is not supported |
 | `--gtdb-markers-dir` | — | **Required** for `gtdb_tk` mode: GTDB-TK per-marker FASTA directory (one file per conserved protein; filename stem = marker id; GTDB-TK output is unaligned/untrimmed raw sequence, the software runs MAFFT alignment + trimal trimming automatically before tree building) |
-| `--marker-hmm-dir` | — | **Required** for `hmm` mode (auto-discovery is attempted according to `--marker-db-source` when it is omitted): directory of TIGRFAM/Pfam per-marker HMM profiles (one `.HMM`/`.hmm` file per marker, filename stem = marker id) |
-| `--species-tree` | (empty) | Optional in `gtdb_tk` mode: GTDB-TK concatenated species tree (Newick) used as the HGT Phylogenetic-step RF/quartet reference. **Recommended** to use `--taxonomy-table` instead so the Phylogenetic step uses MAD rooting + monophyly proportion |
+| `--marker-hmm-dir` | — | **Required** for `hmm` mode unless auto-discovery finds the HMM library under `--db-dir` (controlled by `--marker-db-source`): directory of TIGRFAM/Pfam per-marker HMM profiles (one `.HMM`/`.hmm` file per marker, filename stem = marker id) |
+| `--species-tree` | (empty) | Optional reference species tree (Newick) for the HGT Phylogenetic-step RF/quartet comparison. When both a species tree and a taxonomy table are given, the species tree takes precedence; use `--taxonomy-table` for MAD rooting + monophyly proportion |
 | `--taxonomy-table` | (empty) | Recommended external taxonomy table (TSV/CSV, first column = genome id), used with MAD rooting + monophyly proportion for the Phylogenetic step |
 | `--monophyly-rank` | `auto` | Rank at which the Phylogenetic-step monophyly proportion is measured when `--taxonomy-table` is used. `auto` (default) derives it from the gene tree's taxonomic scope (one rank below the scope: domain→phylum, phylum→class, class→order, order→family, family→genus, genus→species; `genus` when the tips are not cohesive at any rank). Naming a rank — `domain`/`phylum`/`class`/`order`/`family`/`genus`/`species` — measures at exactly that rank; if no taxon there has an informative split (≥ 2 representatives on both sides) the walk moves upward and the result is reported as a cross-rank comparison (graded UNKNOWN), never as a proportion comparable with `--monophyly-threshold` |
 | `--monophyly-threshold` | `0.5` | Lower bound on monophyly proportion; below this value the tree is phylogenetically incongruent (HGT-prone). Phylogenetic-step risk = `1 − monophyly_proportion` |
+| `--hgt-threshold-l1l2` | `0.25` | Level 1 / Level 2 risk boundary |
+| `--hgt-threshold-l2l3` | `0.60` | Level 2 / Level 3 risk boundary |
 | `--hgt-threshold` | `0.25` | **DEPRECATED alias** for `--hgt-threshold-l1l2` (`0.25` when neither is given): it moves only the Level1/Level2 boundary, never Level2/Level3 — prefer `--hgt-threshold-l1l2` / `--hgt-threshold-l2l3` |
 | `--hgt-adaptive-thresholds` | `false` | Enable far-distance adaptive relaxation (**default off**; when on, `level2_max` is relaxed to 0.95 on cross-family / cross-order datasets where phylogenetic HGT risk saturates, so the pipeline does not discard every marker as Level 3) |
-| `--no-hgt-adaptive-thresholds` | `false` | Explicitly disable far-distance adaptive relaxation (same as the default; placeholder flag) |
+| `--no-hgt-adaptive-thresholds` | `false` | Explicitly restates that far-distance adaptive relaxation is disabled (the default); a no-op kept for clarity |
 
 ### Phylogenetic Inference Parameters
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `--ufboot` | `1000` | UFBOOT replicates for IQ-TREE3 |
-| `--fast-tree` | `false` | Use FastTree2 instead of IQ-TREE3 for coalescent gene trees (legacy alias, equivalent to `--gene-tree-builder fasttree`, now also the default) |
+| `--fast-tree` | `false` | Use FastTree2 for coalescent gene trees (deprecated alias for `--gene-tree-builder fasttree`, which is the default) |
 | `--gene-tree-builder` | `fasttree` | Coalescent gene-tree builder: `fasttree` (FastTree2 + WAG, fast, default) or `iqtree` (IQ-TREE3, thorough) |
 | `--coalescent-mode` | `post-filter` | Coalescent inference: `off`, `post-filter`, `always` |
 
@@ -556,34 +545,27 @@ markerfinder --check
 python validation/run_validation.py --all -n 8
 ```
 
-**Test coverage (measured, not estimated):** the suite has 89 modules and collects
-**1027** cases — 959 in `tests/unit/`, 17 in `tests/integration/` and 51 in
-`tests/benchmark/` (the three directories sum to the badge; both sides are re-checked
-by `tests/unit/test_docs_numbers_are_current.py`).
-The badge carries the collected total (`python3 -m pytest tests --collect-only -q`)
-and is refreshed with every commit. The fast layer runs in CI on every supported
-interpreter (3.10 through 3.14) via `.github/workflows/ci.yml`; the
-acceptance layer, which needs real external tools and downloaded genomes, runs
-separately on a schedule (`.github/workflows/validation-nightly.yml`) so a slow
-or network-flaky job cannot hold a pull request hostage.
+**Test coverage:** the suite has 89 modules and collects **1027** cases — 959 in
+`tests/unit/`, 17 in `tests/integration/` and 51 in `tests/benchmark/` (the three
+directories sum to the badge; checked by `tests/unit/test_docs_numbers_are_current.py`).
+The fast layer runs in CI on every supported interpreter (3.10 through 3.14) via
+`.github/workflows/ci.yml`; the acceptance layer needs real external tools and
+downloaded genomes and runs separately on a schedule
+(`.github/workflows/validation-nightly.yml`).
 
-Coverage spans core configuration, models, marker-selection strategies, the HGT decision engine,
-GTDB-TK marker loading, MAD rooting, taxonomy parsing, tree and sequence validation, and report
-generation. Three specialised groups sit on top of that:
+Coverage spans core configuration, models, marker-selection strategies, the HGT decision
+engine, GTDB-TK marker loading, MAD rooting, taxonomy parsing, tree and sequence
+validation, and report generation. In addition:
 
-- behaviour-regression tests for the code-review findings (`tests/unit/test_module_regressions.py`, finding ids F1-F21)
+- behaviour-regression tests (`tests/unit/test_module_regressions.py`)
 - the must-fail control matrix
-- product-level acceptance (`tests/integration/test_products_acceptance.py`), which runs the
-  pipeline under mocked external tools and reads the artifacts back
+- product-level acceptance (`tests/integration/test_products_acceptance.py`), which runs
+  the pipeline under mocked external tools and reads the products back
 
-Both `tests/integration/` and `tests/benchmark/` hold real cases: the benchmark directory ships
-the fetch, planted-chimera, metric, provenance and reverse-ablation scripts together with their
-contract tests. What is still missing is end-to-end numeric correctness against a real
-phylogenetics toolchain on real genomes; see the limitations note in the manual.
-
-> **Python version note:** every interpreter from 3.10 up is supported. The `< 3.13` ceiling that
-> this note used to carry was retired when `markerfinder/_cgi_compat.py` began restoring the
-> standard-library `cgi` module that ete3 imports, and the CI matrix runs 3.10 through 3.14.
+`tests/integration/` exercises the pipeline end to end with mocked external tools.
+`tests/benchmark/` provides data-fetch, ground-truth, metric, provenance and
+reverse-ablation utilities with contract tests. The `validation/` layer runs the real
+pipeline with external tools on real genomes.
 
 ---
 
@@ -612,6 +594,9 @@ markerfinder \
 **Zengzichao (曾子超)** — [ORCID 0000-0001-6553-970X](https://orcid.org/0000-0001-6553-970X),
 [zengzichao@sjtu.edu.cn](mailto:zengzichao@sjtu.edu.cn)
 
+**Yinzhao Wang** — [ORCID 0000-0001-8715-1386](https://orcid.org/0000-0001-8715-1386),
+[wyz@sjtu.edu.cn](mailto:wyz@sjtu.edu.cn)
+
 ---
 
 ## Conceptual Origin (with retraction note)
@@ -630,7 +615,7 @@ What was inherited and how it was transformed:
 |---|---|
 | Unified concatenation + coalescence inference | Phase 3 dual-strategy phylogenetic inference (Supermatrix + ASTRAL-III) with conflict detection |
 | Per-gene consistency grading (supported / inconclusive three-way outcome) | `--hgt-mode consistency` marker-level CONSISTENT / INCONSISTENT / INCONCLUSIVE grades |
-| Consistency threshold ladder from supplementary §B.2 | the `BOUNDS` table in `markerfinder/modules/consistency_screen.py` (marked PROVISIONAL; must be benchmark-calibrated before real conclusions) |
+| Consistency threshold ladder from supplementary §B.2 | the `BOUNDS` table in `markerfinder/modules/consistency_screen.py` (marked PROVISIONAL; the thresholds are provisional and not yet benchmark-calibrated) |
 | Retraction defect Error A (merged reference: focal groups already one clade) | reference-legality validation in `markerfinder/utils/reference.py` (POLYTOMY / TIPSET_MISMATCH / TOO_FEW_TIPS / MALFORMED / CLADE_COLLAPSED) |
 | Retraction defect Error B (\|dlnL\| anomalies signalling "wrong tree compared") | assertion A-10 in `markerfinder/assertions.py` (\|dlnL\| > 30) |
 | Biologically absurd topologies passing all statistical checks | the taxonomy must-pass baseline in `markerfinder/modules/taxonomy_mustpass.py` |
@@ -643,12 +628,11 @@ If you use MarkerFinder in your research, please cite:
 
 ```bibtex
 @software{markerfinder2026,
-  author       = {Zengzichao},
-  title        = {MarkerFinder: Adaptive HGT-Aware Phylogenomic Pipeline},
+  author       = {Zeng, Zichao and Wang, Yinzhao},
+  title        = {MarkerFinder: Adaptive HGT-Aware Phylogenomic Pipeline for Prokaryotic Marker Gene Selection},
   year         = {2026},
   version      = {0.1.1},
   url          = {https://github.com/ZengZichao/MarkerFinder},
-  orcid        = {0000-0001-6553-970X},
   license      = {MIT}
 }
 ```
@@ -657,13 +641,8 @@ If you use MarkerFinder in your research, please cite:
 
 ## Contributing
 
-Contributions are welcome. Please follow these steps:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development
+setup, test layers, documentation conventions and pull-request requirements.
 
 Please report bugs and feature requests through [GitHub Issues](https://github.com/ZengZichao/MarkerFinder/issues).
 
@@ -672,8 +651,10 @@ Please report bugs and feature requests through [GitHub Issues](https://github.c
 ## Contact
 
 - **Issues & Discussions:** [GitHub Issues](https://github.com/ZengZichao/MarkerFinder/issues)
-- **Email:** [zengzichao@sjtu.edu.cn](mailto:zengzichao@sjtu.edu.cn)
-- **ORCID:** [0000-0001-6553-970X](https://orcid.org/0000-0001-6553-970X)
+- **Email:** [zengzichao@sjtu.edu.cn](mailto:zengzichao@sjtu.edu.cn),
+  [wyz@sjtu.edu.cn](mailto:wyz@sjtu.edu.cn)
+- **ORCID:** [0000-0001-6553-970X](https://orcid.org/0000-0001-6553-970X),
+  [0000-0001-8715-1386](https://orcid.org/0000-0001-8715-1386)
 
 ---
 

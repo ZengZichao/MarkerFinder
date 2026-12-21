@@ -80,23 +80,22 @@ MarkerFinder 是一条面向原核生物的系统发育基因组学流水线，�
 | six | >= 1.16 | ete3 的 webapp 模块所需，而 ete3 自身并未声明 |
 | tomli | >= 2.0 | TOML 配置解析（Python < 3.11） |
 
-> 注：本项目此前声明了 `pandas`、`numpy`、`scipy` 和 `rich` 四个依赖，包内却从未导入它们，
-> 现已从运行时依赖中移除。`--check` 只把它们作为提示信息报告，不参与判定。
+> 注：`pandas`、`numpy`、`scipy` 和 `rich` 不是运行时依赖，代码包也不会导入它们。
+> 仅需安装上表列出的包。
 
 ### 环境与验证（受支持解释器）
 
-`pyproject.toml` 声明 `requires-python = ">=3.10"`，**没有上界**。此前曾声明 `>=3.10,<3.13`，
-原因很具体：ete3 的 `ete3/webplugin/webapp.py` 在导入时仍会 `import cgi`，而标准库的 `cgi`
-已在 Python 3.13 中被移除（PEP 594），导致整个 MAD / 单系性测量路径静默失效。
-`markerfinder/_cgi_compat.py` 现在只在标准库 `cgi` 确实缺失时安装一个最小替身模块，
-ete3 因此在 3.13 及以上照常可用，RF/quartet 的 ete3 路径不再受解释器版本限制。
-`--check` 对所有 ≥3.10 的解释器报告解释器检查通过。
+`pyproject.toml` 声明 `requires-python = ">=3.10"`，**没有上界**。从 Python 3.13 起，标准库
+不再包含 `cgi`（PEP 594），但 `ete3/webplugin/webapp.py` 会在导入时引用它。
+`markerfinder/_cgi_compat.py` 只在标准库 `cgi` 确实缺失时安装一个最小替身，因此 `ete3`
+可正常导入，MAD / 单系性与 RF/quartet 路径在所有受支持解释器上都可用。`--check` 在 3.10
+及以上均报告解释器检查通过。
 
-> 替身模块只补 ete3 真正引用的 `cgi.FieldStorage` 这一个符号，且一旦被真正调用就抛
-> `NotImplementedError`——它不是通用实现。MarkerFinder 不走 ete3 的 web 插件，因此这条路径
-> 不会被触发。CI 矩阵逐个解释器（3.10 / 3.11 / 3.12 / 3.13 / 3.14）实跑验证这一点。
+> 替身模块只覆盖 `ete3` 实际使用的 `cgi.FieldStorage` 这一个符号，一旦被调用即抛出
+> `NotImplementedError`；MarkerFinder 不使用 `ete3` 的 web 插件。CI 覆盖
+> CPython 3.10 / 3.11 / 3.12 / 3.13 / 3.14 以验证这一点。
 
-推荐用仓库根目录的 `environment.yml` 创建 conda 环境，它会一并安装 mafft、trimal、FastTree、
+推荐使用仓库根目录的 `environment.yml` 创建环境，它会一并安装 MAFFT、trimAl、FastTree、
 IQ-TREE 和 ASTRAL：
 
 ```bash
@@ -105,45 +104,35 @@ conda run -n markerfinder markerfinder --check
 conda run -n markerfinder pytest -q
 ```
 
-**`six` 已由本项目代为声明**：PyPI 上的 `ete3` 完全没有声明任何依赖，但
-`ete3/webplugin/webapp.py` 里有 `import six.moves.cPickle`，而 `ete3/__init__.py` 又以星号
-导入该模块。因此 MarkerFinder 把 `six` 写进了自己的依赖，`pip install markerfinder` 得到的
-ete3 是可导入的。若**单独**安装 `ete3`，仍需 `pip install ete3 six`。
-（这不是假设性问题：一个干净的 CI 环境——恰好没有别的包把 six 带进来——就是这样暴露出来的。）
+**`six` 已显式声明**：`ete3` 的 wheel 没有声明任何依赖，但 `ete3/webplugin/webapp.py`
+引用了 `six.moves.cPickle`，而 `ete3/__init__.py` 又导入了该模块。因此 MarkerFinder
+将 `six` 列入自己的依赖，使 `pip install markerfinder` 得到可导入的 `ete3`。单独安装
+`ete3` 时仍需 `pip install ete3 six`。
 
-**受支持范围内的实测结果**（同一份代码，在每个受支持解释器上配合 ete3 完整运行一次）：
+**验证结果**（同一份代码，在每个解释器上安装 `ete3` 后运行一次）：
 
 | 解释器 | 结果 |
 |---|---|
-| CPython 3.10 / 3.11 / 3.12 + ete3 | 全量 **0 failed**（用例总数以顶部徽章为准，随提交实跑刷新，此处不重复）；`--check` 49 项检查 0 FAIL、退出码 0（未获取参考数据库的源码检出为 48 项检查，那一项以 INFO 报出） |
-| CPython 3.12 | ete3 在该版本会打印大量 `SyntaxWarning: invalid escape sequence`。这些警告与被测代码无关，但会干扰用户阅读 |
-| CPython 3.13 / 3.14 + ete3 | 依赖 ete3 的模块通过 `markerfinder/_cgi_compat` 提供的 `cgi` 替身正常导入，**不会**以 `NOT EXECUTED` 理由 skip；`--check` 解释器检查 PASS、退出码 0 |
+| CPython 3.10 / 3.11 / 3.12 + `ete3` | 全量 **0 failed**；`--check` 49 项检查 0 FAIL、退出码 0（未获取参考数据库的源码检出为 48 项检查，哈希对比以 INFO 报出） |
+| CPython 3.12 | `ete3` 在该版本会打印 `SyntaxWarning: invalid escape sequence` 警告；警告来自 `ete3`，不是 MarkerFinder |
+| CPython 3.13 / 3.14 + `ete3` | 依赖 `ete3` 的模块通过 `cgi` 替身正常导入并执行，不会以 `NOT EXECUTED` 跳过；`--check` 的解释器检查通过，退出码 0 |
 
-ete3 差示测试（把纯 Python split-set 的 RF/quartet 结果与 ete3 逐树对比）**只要
-ete3 可导入就会真正执行**——即所有受支持的解释器。在 ete3 确实装坏的环境里，它们以含
-`NOT EXECUTED` 的理由显式 skip，不计为通过。
-
-声明范围**没有**上界这一点本身就在测试之内（`test_supported_range_is_earned.py` 断言
-manifest 不带 `<3.13`，`test_self_test_environment.py` 断言 `--check` 与之一致），
-这样一条边界条件就不会退化成靠记忆维持的约定。
-
-在受支持解释器上，依赖 ete3 的模块始终真正执行：在 3.13+ 上是 `markerfinder._cgi_compat`
-的 `cgi` 替身让 `import ete3` 成功，而不是靠 skip 绕过。因此在 3.13/3.14 上跑
-`pytest tests` 同样是 0 failed——**如果哪天替身失效，你会看到失败而不是静默的 skip**。
-真正装坏 ete3 时，这些模块仍会在收集阶段被显式跳过并标注 `NOT EXECUTED`
-（而不是崩溃后**一条结果都不报**，退出码 2）。
+`ete3` 差分测试（把纯 Python split-set 的 RF/quartet 结果与 `ete3` 逐树对比）只要 `ete3`
+可导入就会执行。若 `ete3` 确实不可用或损坏，这些测试会以显式的 `NOT EXECUTED` 理由跳过，
+而不会计为通过。
 
 ### 外部工具
 
 | 工具 | 最低版本 | 用途 |
 |-------------|----------|----------------------------------------|
+| HMMER | >= 3.3.2 | `hmm` 模式的标记扫描（`hmmsearch`） |
 | MAFFT | >= 7.520 | 多序列比对（标记内的物种间比对） |
 | trimAl | >= 1.4 | 比对修剪 |
 | IQ-TREE3 | >= 3.0.0 | 最大似然建树 |
 | ASTRAL-III | >= 5.7.0 | 合并法物种树 |
 | FastTree2 | >= 2.1.11 | 快速基因树构建（默认 FastTree + WAG） |
-| DIAMOND | >= 2.1.0 | BBH 直系同源物解析（当前主流程跳过，接口预留） |
 | CheckM | >= 1.2 | 基因组质量评估（可选） |
+| DIAMOND | >= 2.1.0 | 可选；当前流水线不调用直系同源解析接口 |
 
 ### 数据库
 
@@ -164,33 +153,36 @@ manifest 不带 `<3.13`，`test_self_test_environment.py` 断言 `--check` 与�
 ### 方式一：Conda（推荐）
 
 ```bash
-# 创建环境
-conda create -n markerfinder python=3.10 -y
-conda activate markerfinder
-# 或直接基于 environment.yml 创建：conda env create -f environment.yml
-
-# 安装外部工具
-conda install -c bioconda -c conda-forge \
-    mafft trimal iqtree astral fasttree \
-    diamond checkm-genome ete3
-
-# 1. 先用 GTDB-TK 对基因组集提取每标记保守蛋白 FASTA 与物种树 (一次运行, MarkerFinder 不调用 GTDB-TK)
-#    https://ecogenomics.github.io/GTDBTk/
-
-# 安装 MarkerFinder
-pip install markerfinder
-
-# 或从源码安装
+# 克隆仓库以获取 environment.yml
 git clone https://github.com/ZengZichao/MarkerFinder.git
-cd markerfinder
-pip install -e ".[dev]"
+cd MarkerFinder
+
+# 创建包含 Python >= 3.10 与外部工具的环境
+conda env create -f environment.yml
+conda activate markerfinder
+
+# 从 PyPI 安装 MarkerFinder
+pip install markerfinder
 ```
+
+如需手动创建环境：
+
+```bash
+conda create -n markerfinder "python>=3.10" -y
+conda activate markerfinder
+conda install -c bioconda -c conda-forge \
+    hmmer mafft trimal iqtree astral-tree fasttree checkm-genome ete3
+pip install markerfinder
+```
+
+在 `gtdb_tk` 模式下，先用 GTDB-Tk 提取每标记保守蛋白 FASTA 与物种树
+（`https://ecogenomics.github.io/GTDBTk/`）。MarkerFinder 内部不调用 GTDB-Tk。
 
 ### 方式二：从源码安装
 
 ```bash
 git clone https://github.com/ZengZichao/MarkerFinder.git
-cd markerfinder
+cd MarkerFinder
 pip install -e ".[dev]"
 ```
 
@@ -200,15 +192,14 @@ pip install -e ".[dev]"
 # 检查 CLI
 markerfinder --version
 # 预期输出: markerfinder 0.1.1
-# 版本号是包内的常量，因此解压的源码树、可编辑安装和构建出的 wheel 报的是同一个串。
 
 # 检查外部工具
+hmmsearch -h | head -1         # HMMER
 mafft --version                # MAFFT
 iqtree3 --version              # IQ-TREE3
-diamond version                # DIAMOND
 
-# 运行单元测试
-pytest tests/unit -q
+# 运行环境与数据库自检
+markerfinder --check
 ```
 
 ---
@@ -335,7 +326,7 @@ markerfinder report             -o output/
 ## 输入格式
 
 输入目录必须至少包含一个**蛋白 FASTA 文件**，扩展名为 `.faa`、`.fasta` 或 `.fa`。
-仅提供 `.fna` 核苷酸输入已不受支持。每个 `.faa` 文件对应一个基因组的预测蛋白序列。
+仅提供 `.fna` 核苷酸输入不受支持。每个 `.faa` 文件对应一个基因组的预测蛋白序列。
 CheckM 质量评估为可选项，可用 `--skip-checkm` 显式跳过。
 
 ```
@@ -387,7 +378,7 @@ input_dir/
 | `--skip-length-check` | `false` | 跳过序列长度一致性检查 |
 | `--no-cross-check` | `false` | 跳过树-序列交叉验证 |
 | `--ignore-malformed` | `false` | 跳过畸形行/文件而非终止（默认终止） |
-| `--taxonomy-levels` | — | 以 `level:prefix` 形式（Format B 如 `kingdom:k__`，Format A 如 `kingdom:_k_`）在内置阶元之外扩展自定义阶元。该阶元会被从 `--taxonomy-table` 中解析出来并随分类学映射传递到下游，而不再以 "Unknown level prefix" 警告丢弃。注意单系筛查的阶元阶梯仍为 `domain..species`，自定义阶元只被携带、不被筛查 |
+| `--taxonomy-levels` | — | 以 `level:prefix` 形式（Format B 如 `kingdom:k__`，Format A 如 `kingdom:_k_`）在内置阶元之外扩展自定义阶元。该阶元会从 `--taxonomy-table` 中解析出来并随分类学映射传递到下游。单系筛查的阶元阶梯仍为 `domain..species`，自定义阶元只被携带、不被筛查 |
 
 ### HGT 筛查参数
 
@@ -396,21 +387,23 @@ input_dir/
 | `--hgt-steps` | `phylogenetic` | 逗号分隔的启用筛查步骤列表。`phylogenetic` = 基因树与参考物种树的 RF/Quartet 不一致，或在提供分类学表时用 MAD 定根 + 单系比例。`composition` = RCV/GC 组成偏差诊断，以**平行证据列**写入 `Phase5_reports/{prefix}.composition.tsv`，**永不**并入风险分。默认仅 `phylogenetic` |
 | `--marker-mode` | `gtdb_tk` | 标记发现模式：`gtdb_tk`（默认，直接消费 GTDB-TK ar53/bac120 每标记 FASTA）或 `hmm`（基于 TIGRFAM/Pfam HMM 扫描）。只接受 `gtdb_tk` 与 `hmm` 这两个值，不支持 `denovo` |
 | `--gtdb-markers-dir` | — | `gtdb_tk` 模式**必填**：GTDB-TK 提取的每标记 FASTA 目录（每保守蛋白一个文件，文件名主干即标记 id）；GTDB-TK 输出为未对齐/未修剪原始序列，软件会自动 MAFFT 比对 + trimal 修剪后再建树 |
-| `--marker-hmm-dir` | — | `hmm` 模式**必填**（未指定时尝试按 `--marker-db-source` 自动发现）：TIGRFAM/Pfam 单标记 HMM 目录，每个标记一个 `.HMM`/`.hmm` 文件，文件名主干即标记 id |
-| `--species-tree` | （空） | `gtdb_tk` 模式可选项：GTDB-TK 串联物种树（Newick），作为 HGT 系统发育步骤的 RF/quartet 参照。**推荐**改用 `--taxonomy-table` 让系统发育步骤走 MAD 定根 + 单系比例 |
+| `--marker-hmm-dir` | — | `hmm` 模式**必填**，除非自动发现在 `--db-dir` 下找到 HMM 库（由 `--marker-db-source` 控制）：TIGRFAM/Pfam 单标记 HMM 目录，每个标记一个 `.HMM`/`.hmm` 文件，文件名主干即标记 id |
+| `--species-tree` | （空） | 可选的参考物种树（Newick），用于 HGT 系统发育步骤的 RF/quartet 比较。同时提供物种树与分类学表时以物种树为准；如要走 MAD 定根 + 单系比例，请使用 `--taxonomy-table` |
 | `--taxonomy-table` | （空） | 推荐的外部分类学表（TSV/CSV，首列=基因组 id），配合 MAD 定根 + 单系比例用于系统发育步骤筛查 |
 | `--monophyly-rank` | `auto` | 使用 `--taxonomy-table` 时系统发育步骤单系比例的**测量阶元**。`auto`（默认）由基因树的分类学范围推导（取 scope 的下一阶元：域→门、门→纲、纲→目、目→科、科→属、属→种；tip 在任何阶元都不一致时取 `genus`）。显式命名阶元（`domain`/`phylum`/`class`/`order`/`family`/`genus`/`species`）则就在该阶元测量；若该阶元上没有分类单元具备信息量充分的 split（两侧各 ≥ 2 代表），回退向更高阶元，并将结果作为跨阶元比较报为 UNKNOWN，而不用作可与 `--monophyly-threshold` 比较的比例 |
 | `--monophyly-threshold` | `0.5` | 单系比例下限，低于该值视为系统发育不一致（HGT 倾向），系统发育步骤风险 = `1 − monophyly_proportion` |
+| `--hgt-threshold-l1l2` | `0.25` | Level 1 / Level 2 风险边界 |
+| `--hgt-threshold-l2l3` | `0.60` | Level 2 / Level 3 风险边界 |
 | `--hgt-threshold` | `0.25` | `--hgt-threshold-l1l2` 的**已废弃别名**（两者均未给出时取 `0.25`）：只移动 Level1/Level2 边界，不影响 Level2/Level3；请改用 `--hgt-threshold-l1l2` / `--hgt-threshold-l2l3` |
 | `--hgt-adaptive-thresholds` | `false` | 启用自适应远缘放宽（**默认关闭**；跨科/跨目等远缘数据集因系统发育 HGT 风险趋于饱和，开启后把 `level2_max` 放宽至 0.95，以免流水线把所有标记都误判为 Level 3） |
-| `--no-hgt-adaptive-thresholds` | `false` | 显式禁用自适应远缘放宽（与默认行为一致，仅供显式表达） |
+| `--no-hgt-adaptive-thresholds` | `false` | 显式重申禁用自适应远缘放宽（默认行为）；该选项不改变默认值，仅为显式表达保留 |
 
 ### 系统发育推断参数
 
 | 参数 | 默认值 | 说明 |
 |------|--------|------|
 | `--ufboot` | `1000` | IQ-TREE3 UFBOOT 重复次数 |
-| `--fast-tree` | `false` | 合并法基因树改用 FastTree2 而非 IQ-TREE3 构建（遗留别名，等价于 `--gene-tree-builder fasttree`；当前默认构建器已为 fasttree） |
+| `--fast-tree` | `false` | 合并法基因树使用 FastTree2（`--gene-tree-builder fasttree` 的已废弃别名；fasttree 同时也是默认构建器） |
 | `--gene-tree-builder` | `fasttree` | 合并法基因树构建器：可选 `fasttree`（FastTree2 + WAG，快，默认）或 `iqtree`（IQ-TREE3，更充分） |
 | `--coalescent-mode` | `post-filter` | 合并法推断：`off`、`post-filter`、`always` |
 
@@ -540,29 +533,23 @@ markerfinder --check
 python validation/run_validation.py --all -n 8
 ```
 
-**测试覆盖（实测值，不再是估计值）：** 测试共 89 个模块，收集 **1027** 个用例，
-其中 `tests/unit/` 959 个、`tests/integration/` 17 个、`tests/benchmark/` 51 个
-（三个目录之和 == 徽章数字，由 `tests/unit/test_docs_numbers_are_current.py` 双向复核）。
-用例总数以顶部徽章为准（`python3 -m pytest tests --collect-only -q`），每次提交随实跑结果刷新。
-快速层在 CI 中对每个受支持解释器（3.10、3.11、3.12、3.13、3.14）运行
-（`.github/workflows/ci.yml`）；验收层需要真实外部工具和下载的基因组，因此拆到独立的
-定时工作流（`.github/workflows/validation-nightly.yml`），避免缓慢或依赖外网的作业拖住 PR。
+**测试覆盖：** 测试套件共 89 个模块，收集 **1027** 个用例，其中 `tests/unit/` 959 个、
+`tests/integration/` 17 个、`tests/benchmark/` 51 个（三个目录之和等于徽章数字，由
+`tests/unit/test_docs_numbers_are_current.py` 校验）。快速层在 CI 中对每个受支持解释器
+（3.10 至 3.14）运行（`.github/workflows/ci.yml`）；验收层需要真实外部工具和下载的基因组，
+因此拆到独立的定时工作流（`.github/workflows/validation-nightly.yml`）运行。
 
 覆盖范围包括核心配置、模型、标记选择策略、HGT 决策引擎、GTDB-TK 标记加载、MAD 定根、
-分类学解析、树与序列验证、报告生成。此外还包含三类专项测试：
+分类学解析、树与序列验证、报告生成。此外还包含：
 
-- 代码审查发现项的行为回归测试（`tests/unit/test_module_regressions.py`，发现项编号 F1-F21）
+- 行为回归测试（`tests/unit/test_module_regressions.py`）
 - must-fail 控制矩阵
 - 产物级验收（`tests/integration/test_products_acceptance.py`）：在 mock 工具下真实运行流水线，
   再读回产物逐项核对
 
-集成测试 `tests/integration/` 与基准测试 `tests/benchmark/` 都已有真实用例：后者提供取数、
-嵌合阳性对照、度量、溯源记录与反向消融脚本，以及对应的契约测试。仍然缺少的，是真实建树工具链
-与真实基因组下的端到端数值正确性（见 MANUAL 的限制说明）。
-
-> **Python 版本说明：** 3.10 及以上全部受支持。这条注记原先附带的 `< 3.13` 上界，已在
-> `markerfinder/_cgi_compat.py` 开始补回 ete3 所需的标准库 `cgi` 模块后作废；CI 矩阵覆盖
-> 3.10 至 3.14。
+`tests/integration/` 在 mock 外部工具的条件下端到端运行流水线。`tests/benchmark/` 提供取数、
+真值、度量、溯源与反向消融工具及对应的契约测试。`validation/` 层则使用真实外部工具和真实
+基因组运行流水线。
 
 ---
 
@@ -591,6 +578,9 @@ markerfinder \
 **曾子超（Zengzichao）** — [ORCID 0000-0001-6553-970X](https://orcid.org/0000-0001-6553-970X)，
 [zengzichao@sjtu.edu.cn](mailto:zengzichao@sjtu.edu.cn)
 
+**Yinzhao Wang** — [ORCID 0000-0001-8715-1386](https://orcid.org/0000-0001-8715-1386)，
+[wyz@sjtu.edu.cn](mailto:wyz@sjtu.edu.cn)
+
 ---
 
 ## 概念来源（含撤稿说明）
@@ -609,7 +599,7 @@ MarkerFinder 的核心判定思想——串联法与合并法双框架并行推�
 |---|---|
 | 串联 + 合并法统一推断 | Phase 3 双策略系统发育推断（Supermatrix + ASTRAL-III）与冲突检测 |
 | 逐基因一致性判定（支持 / 不确定三分类） | `--hgt-mode consistency` 标记级 CONSISTENT / INCONSISTENT / INCONCLUSIVE 分档 |
-| 补充材料 §B.2 的一致性阈值阶梯 | `markerfinder/modules/consistency_screen.py` 的 `BOUNDS`（标注 PROVISIONAL，须经基准校准后方可用于正式结论） |
+| 补充材料 §B.2 的一致性阈值阶梯 | `markerfinder/modules/consistency_screen.py` 的 `BOUNDS`（标注 PROVISIONAL，阈值目前为暂定值，尚未经基准校准） |
 | 撤稿缺陷 Error A（合并参照：竞争假说所要求独立的类群在参照中已合并为一支） | `markerfinder/utils/reference.py` 参照合法性校验（POLYTOMY / TIPSET_MISMATCH / TOO_FEW_TIPS / MALFORMED / CLADE_COLLAPSED） |
 | 撤稿缺陷 Error B（\|dlnL\| 异常提示"比错了树"） | `markerfinder/assertions.py` A-10 断言（\|dlnL\| > 30） |
 | 生物学上荒谬的拓扑未被统计检验拦住 | `markerfinder/modules/taxonomy_mustpass.py` 分类学 must-pass 基线 |
@@ -622,12 +612,11 @@ MarkerFinder 的核心判定思想——串联法与合并法双框架并行推�
 
 ```bibtex
 @software{markerfinder2026,
-  author       = {Zengzichao},
-  title        = {MarkerFinder: Adaptive HGT-Aware Phylogenomic Pipeline},
+  author       = {Zeng, Zichao and Wang, Yinzhao},
+  title        = {MarkerFinder: Adaptive HGT-Aware Phylogenomic Pipeline for Prokaryotic Marker Gene Selection},
   year         = {2026},
   version      = {0.1.1},
   url          = {https://github.com/ZengZichao/MarkerFinder},
-  orcid        = {0000-0001-6553-970X},
   license      = {MIT}
 }
 ```
@@ -636,13 +625,7 @@ MarkerFinder 的核心判定思想——串联法与合并法双框架并行推�
 
 ## 贡献
 
-欢迎贡献代码。请按以下步骤操作：
-
-1. Fork 本仓库
-2. 创建功能分支 (`git checkout -b feature/amazing-feature`)
-3. 提交更改 (`git commit -m 'Add amazing feature'`)
-4. 推送到分支 (`git push origin feature/amazing-feature`)
-5. 提交 Pull Request
+欢迎贡献。开发环境、测试分层、文档约定与 Pull Request 要求见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 请通过 [GitHub Issues](https://github.com/ZengZichao/MarkerFinder/issues) 报告 Bug 和功能需求。
 
@@ -651,8 +634,10 @@ MarkerFinder 的核心判定思想——串联法与合并法双框架并行推�
 ## 联系方式
 
 - **问题与讨论：** [GitHub Issues](https://github.com/ZengZichao/MarkerFinder/issues)
-- **邮箱：** [zengzichao@sjtu.edu.cn](mailto:zengzichao@sjtu.edu.cn)
-- **ORCID：** [0000-0001-6553-970X](https://orcid.org/0000-0001-6553-970X)
+- **邮箱：** [zengzichao@sjtu.edu.cn](mailto:zengzichao@sjtu.edu.cn)、
+  [wyz@sjtu.edu.cn](mailto:wyz@sjtu.edu.cn)
+- **ORCID：** [0000-0001-6553-970X](https://orcid.org/0000-0001-6553-970X)、
+  [0000-0001-8715-1386](https://orcid.org/0000-0001-8715-1386)
 
 ---
 

@@ -3,9 +3,12 @@
 This directory holds the metadata MarkerFinder verifies its databases against.
 The profile data itself is **fetched, not committed**.
 
+Related documentation: [README](../README.md), [Manual (EN)](../MANUAL.EN.md),
+[Manual (CN)](../MANUAL.CN.md).
+
 | Path | In git? | What it is |
 |---|---|---|
-| `expected_hashes.json` | yes | The SHA-256 each database is expected to have. `markerfinder --check` compares the directory on disk against it, but only for the entries whose value is populated: an empty value produces **no line at all** in the report, so it is silently unchecked rather than reported as a pass (see `_note_marker_hmm` in that file). Only when **no** entry is populated does `--check` emit one INFO row saying the comparison was NOT RUN. |
+| `expected_hashes.json` | yes | The SHA-256 each database is expected to have. `markerfinder --check` compares every populated entry against the database directory on disk. An empty entry is skipped without a report line; if no entry is populated, `--check` emits one INFO row stating that the comparison was not run. See `_note_marker_hmm` in that file for the `marker_hmm` entry. |
 | `gtdb_markers/` | **no** (git-ignored) | One HMM profile per marker, in `bac120/` (bacteria) and `ar53/` (archaea). Used by `--marker-mode hmm` when `--marker-hmm-dir` is omitted. |
 
 ## Getting the HMM profiles

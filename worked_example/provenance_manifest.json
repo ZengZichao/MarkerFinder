@@ -1,13 +1,13 @@
 {
-  "title": "Provenance of the six worked-example genomes (Table S6c)",
-  "purpose": "Machine-readable provenance for the six GTDB r220 archaeal genomes of the manuscript's worked example, so a reviewer can re-download the exact files and check them by digest.",
+  "title": "Provenance of the six worked-example genomes",
+  "purpose": "Machine-readable provenance for the six GTDB r220 archaeal genomes used in the worked example, including source URLs, accessions and SHA-256 digests.",
   "gtdb_release": "r220",
   "schema_template": "The field list follows validation/data/PROVENANCE.tsv, the provenance record shipped with the bacterial validation set.",
   "identifier_note": "No per-genome data DOI exists for a RefSeq assembly, so the persistent identifiers recorded here are the GTDB release, the assembly accession, the NCBI Datasets API download URL and the SHA-256 of the file actually used — the same set of fields validation/data/PROVENANCE.tsv records, which also has no doi column.",
   "source_of_sequence_files": "NCBI RefSeq protein FASTA (`.faa.gz`) for the assembly accessions below. GTDB also publishes per-genome protein FASTA for all representative genomes (gtdb_proteins_aa_reps_r220.tar.gz); either source gives the same sequences, and the digests here are of the files actually used.",
   "lineages_are": "GTDB r220 ar53 assignments (ar53_taxonomy_r220.tsv), not NCBI lineages",
-  "counts_cross_checked_against": "Table S6c of the Supporting Information",
-  "how_to_verify": "Re-download each download_url (or the FTP .faa.gz), gunzip, and compare the SHA-256 of the decompressed .faa with checksum_sha256; protein_sequences and total_residues must match Table S6c.",
+  "counts_cross_checked_against": "Protein sequence and residue counts measured from the archived .faa files",
+  "how_to_verify": "Re-download each download_url (or the FTP .faa.gz), gunzip, and compare the SHA-256 of the decompressed .faa with checksum_sha256; protein_sequences and total_residues should match the archived .faa files.",
   "genomes": [
     {
       "genome_file": "RS_GCF_000517625.1.faa",

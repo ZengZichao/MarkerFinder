@@ -9,8 +9,8 @@ abstract: >-
   monophyly proportion against a taxonomy or by comparison against a reference
   species tree, and species trees are inferred by both concatenation
   (IQ-TREE3 / FastTree2) and coalescence (ASTRAL-III) with normalised
-  Robinson-Foulds and quartet-conflict detection. The marker-level
-  marker-consistency idea is methodologically derived from Steenwyk & King
+  Robinson-Foulds and quartet-conflict detection. The marker-consistency idea
+  is methodologically derived from Steenwyk & King
   (2025), Science 390, 751-756, doi:10.1126/science.adw9456, a paper retracted
   at the authors' own request on 2026-02-05 (retraction notice: Science 391,
   564, doi:10.1126/science.aef5589). The retraction concerns that paper's
@@ -46,4 +46,4 @@ keywords:
   - species-tree-inference
   - coalescent
   - concatenation
-  - bio-informatics
+  - bioinformatics

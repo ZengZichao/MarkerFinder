@@ -3,7 +3,7 @@
 **Full-feature, full-workflow validation on real data.**
 [中文文档](README.CN.md)
 
-This directory is the acceptance evidence that ships with MarkerFinder. It runs
+This directory is the acceptance suite that ships with MarkerFinder. It runs
 the real pipeline against real genomes and real HMM profiles — nothing here is
 mocked, and nothing here is a unit test. The fast, mock-based layer lives in
 [`../tests/`](../tests).
@@ -121,7 +121,7 @@ cases.
 
 ---
 
-## The test data, honestly described
+## Test data and provenance
 
 **Genomes.** 12 complete NCBI RefSeq assemblies, protein FASTA
 (`--include protein`), spanning two orders of the phylum Bacillota and one
@@ -130,13 +130,11 @@ tax_id, the seven NCBI lineage ranks, assembly level, contig count, length,
 GC%, protein count, NCBI's own CheckM completeness/contamination, the download
 URL, the retrieval date and the SHA-256 of the shipped file.
 
-Lineages are **read from NCBI**, never typed. An earlier revision of this
-dataset hand-typed its taxonomy table and labelled *Salmonella enterica*
-`GCF_000008105.1` as `o__Bacillales;f__Bacillaceae;g__Bacillus`. Because the
-taxonomy table drives the monophyly screen, that was an invalid experiment, not
-a typo. `test_shipped_genomes_are_the_organisms_the_provenance_claims` now
-checks each shipped proteome's own FASTA headers against its recorded genus,
-and `01_fetch_genomes.py` cannot produce a table without a `tax_id`.
+Lineages are **read from NCBI**, never typed. Because the taxonomy table drives
+the monophyly screen, a hand-entered lineage error would invalidate the
+experiment. `test_shipped_genomes_are_the_organisms_the_provenance_claims` checks
+each shipped proteome's own FASTA headers against its recorded genus, and
+`01_fetch_genomes.py` cannot produce a table without a `tax_id`.
 
 **Per-marker FASTA (`markers/`).** GTDB-Tk writes one unaligned FASTA per marker
 into `align/marker_genes/`, and `--marker-mode gtdb_tk` consumes that layout.

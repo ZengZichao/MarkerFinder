@@ -3,7 +3,7 @@
 **基于真实数据的全功能、全流程验证。**
 [English document](README.EN.md)
 
-本目录是随 MarkerFinder 一起发布的验收证据。它用真实基因组和真实 HMM profile
+本目录是随 MarkerFinder 一起发布的验收套件。它用真实基因组和真实 HMM profile
 运行真实流水线——这里没有任何 mock，也不是单元测试。快速的、基于 mock 的测试层
 位于 [`../tests/`](../tests)。
 
@@ -112,7 +112,7 @@ marker 预算，较大的集合只被标记选择、产物审计与检测性能�
 
 ---
 
-## 关于测试数据的如实说明
+## 测试数据与溯源
 
 **基因组。** 12 个完整的 NCBI RefSeq 组装，蛋白质 FASTA（`--include protein`），
 覆盖 Bacillota 门的两个目，外加一个 Pseudomonadota 外群。
@@ -120,18 +120,15 @@ marker 预算，较大的集合只被标记选择、产物审计与检测性能�
 contig 数、序列长度、GC%、蛋白数、NCBI 自身的 CheckM 完整度/污染率、下载地址、
 获取日期以及随包文件的 SHA-256。
 
-分类 lineage 是**从 NCBI 读取的，不是手打的**。本数据集的早期版本手工填写
-taxonomy 表，把 *Salmonella enterica*（`GCF_000008105.1`）标成
-`o__Bacillales;f__Bacillaceae;g__Bacillus`。由于 taxonomy 表直接驱动单系性筛选，
-那是一个失效的实验，而不是一个笔误。现在
-`test_shipped_genomes_are_the_organisms_the_provenance_claims` 会用每个随包蛋白质组
-自身的 header 校验其记录的属名，而 `01_fetch_genomes.py` 也无法产出任何没有
-`tax_id` 的表格。
+分类 lineage 是**从 NCBI 读取的，不是手打的**。由于 taxonomy 表直接驱动单系性
+筛选，手工填写错误的 lineage 会使实验失效。`test_shipped_genomes_are_the_organisms_the_provenance_claims`
+会用每个随包蛋白质组自身的 header 校验其记录的属名，而 `01_fetch_genomes.py`
+也无法产出任何没有 `tax_id` 的表格。
 
 **逐 marker FASTA（`markers/`）。** GTDB-Tk 会在 `align/marker_genes/` 下为每个
 marker 写一个未比对的 FASTA，`--marker-mode gtdb_tk` 消费的正是这种布局。
 GTDB-Tk 本身需要约 100 GB 的参考树数据包，无法随测试包发布，因此这些文件是
-**对该布局的重构**：用 `db/gtdb_markers/bac120` 中的 TIGRFAM/Pfam（由 `scripts/fetch_marker_db.py` 拼装）
+**按该布局重建的**：用 `db/gtdb_markers/bac120` 中的 TIGRFAM/Pfam（由 `scripts/fetch_marker_db.py` 拼装）
 profile 对每个基因组做 hmmsearch，取 bitscore ≥ 20 的最佳命中；一 marker 一文件，
 文件名主干即 marker id，tip 名为组装 accession。被保留的是流水线真正读取的一切；
 未被复现的是 GTDB-Tk 自身那套结合分类学的最佳命中筛选。
